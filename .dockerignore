@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.pyo
+design-refs/
+data/*.db-wal
+data/*.db-shm
+.git/
+*.log
+.env

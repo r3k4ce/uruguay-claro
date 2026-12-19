@@ -1,0 +1,45 @@
+name: Sync Uruguay Claro Data
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC = 04:00 Uruguay
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: "Frecuencia a ejecutar (auto, daily, weekly, monthly, all)"
+        required: false
+        default: "auto"
+      force:
+        description: "Forzar ejecución aunque no esté vencida"
+        required: false
+        default: "false"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Run atomic data updater
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SYNC_GCS_BUCKET: ${{ secrets.SYNC_GCS_BUCKET }}
+          SYNC_GCS_PREFIX: ${{ vars.SYNC_GCS_PREFIX || 'uruguay-claro' }}
+        run: |
+          if [ -n "${{ github.event.inputs.tier }}" ] && [ "${{ github.event.inputs.tier }}" != "auto" ]; then
+            ARGS="--tier ${{ github.event.inputs.tier }}"
+          else
+            ARGS="--auto"
+          fi
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="${ARGS} --force"
+          fi
+          python3 updater.py ${ARGS}
