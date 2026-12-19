@@ -4181,57 +4181,50 @@
             <h2 class="reader-heading">${esc(cleanTitle)}</h2>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn-primary-modern" id="btn-salarios-detail-ask">Consultar laudos y aumentos →</button>
-            ${info.url ? `<a href="${esc(safeUrl(info.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">MTSS ↗</a>` : ""}
+            <button type="button" class="dv-icon" id="btn-salarios-detail-ask" data-tip="Explicar en simple" aria-label="Explicar en simple">${DV_ICONS.spark}</button>
+            ${info.url ? `<a href="${esc(safeUrl(info.url))}" target="_blank" rel="noopener noreferrer" class="dv-icon" data-tip="Ver en el sitio oficial" aria-label="Ver en el sitio oficial">${DV_ICONS.ext}</a>` : ""}
           </div>
         </div>
         ${info.error ? `<p class="surface-muted" style="margin:0;">${esc(info.error)}</p>` : ""}
         <div>
-          <h3 class="surface-title" style="font-size:15px;margin:0 0 8px;">Subgrupos (${subs.length})</h3>
+          <h3 class="surface-title" style="font-size:15px;margin:0 0 8px;">Elegí tu subgrupo</h3>
           ${subs.length
-            ? `<div class="parl-list">${subs.map((s) => `
-                <article class="parl-item" data-sub-url="${esc(s.url || "")}" data-sub-title="${esc(s.titulo)}">
-                  <div class="parl-item-title">${esc(s.titulo)}</div>
-                  <div class="parl-item-links">
-                    ${s.url ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-sub-read">Ver laudos acá</button>` : ""}
-                    <button type="button" class="btn-text-accent btn-sub-ask" data-sub="${esc(s.titulo)}">Consultar →</button>
-                    ${s.url ? `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
-                  </div>
-                  <div class="doc-preview-box" hidden></div>
-                </article>`).join("")}</div>`
+            ? `<div class="dv-list salarios-sub-list">${subs.map((s, i) => `
+                <button type="button" class="dv-row" data-sub-idx="${i}" ${s.url ? "" : "disabled"}>
+                  <span class="dv-row-main">
+                    <span class="dv-row-title">${esc(s.titulo)}</span>
+                  </span>
+                  <span class="dv-row-chev">${DV_ICONS.chev}</span>
+                </button>`).join("")}</div>`
             : `<p class="surface-muted" style="margin:0;">Este grupo no lista subgrupos separados en la página principal del MTSS.</p>`}
         </div>
+        ${docs.length ? `
         <div>
-          <h3 class="surface-title" style="font-size:15px;margin:0 0 8px;">Documentos, laudos y actas (${docs.length})</h3>
-          ${docs.length
-            ? `<div class="parl-list">${docs.map((doc) => `
-                <article class="parl-item" data-doc-url="${esc(doc.url)}" data-doc-title="${esc(doc.titulo)}">
-                  <div class="parl-item-title">${esc(doc.titulo)}</div>
-                  <div class="parl-item-links">
-                    <button type="button" class="btn-outline-modern doc-mini-btn btn-doc-read">Leer acá</button>
-                    <a href="${esc(safeUrl(doc.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>
-                  </div>
-                  <div class="doc-preview-box" hidden></div>
-                </article>`).join("")}</div>`
-            : `<p class="surface-muted" style="margin:0;">Tocá «Ver laudos acá» en cualquiera de los subgrupos de arriba para abrir sus convenios y actas sin salir de la app.</p>`}
-        </div>
+          <h3 class="surface-title" style="font-size:15px;margin:0 0 8px;">Documentos del grupo</h3>
+          <div class="dv-list">${docs.map((doc, i) => `
+            <button type="button" class="dv-row" data-doc-idx="${i}">
+              <span class="dv-row-icon">${DV_ICONS.doc}</span>
+              <span class="dv-row-main"><span class="dv-row-title">${esc(doc.titulo)}</span></span>
+              <span class="dv-row-chev">${DV_ICONS.chev}</span>
+            </button>`).join("")}</div>
+        </div>` : ""}
       </div>
     `;
-    $("#btn-salarios-detail-ask")?.addEventListener("click", () => {
-      askInNewThread(`Explicame en lenguaje claro qué actividades entran en el Grupo ${info.grupo} de los Consejos de Salarios (${cleanTitle}) y cuáles son los últimos ajustes, salarios mínimos y convenios vigentes.`, "all");
-    });
-    detail.querySelectorAll(".btn-sub-ask").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        askInNewThread(`¿Cuál es la información salarial más reciente para el subgrupo "${btn.dataset.sub}" dentro del Grupo ${info.grupo} (${cleanTitle}) del MTSS?`, "all");
+    const kicker = `Grupo ${info.grupo} · ${cleanTitle}`;
+    detail.querySelectorAll("[data-sub-idx]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const sg = subs[Number(row.dataset.subIdx)];
+        if (sg?.url) openDocViewer({ url: sg.url, titulo: sg.titulo, kicker, mode: "page" }, "empleo");
       });
     });
-    detail.querySelectorAll("article[data-sub-url]").forEach((card) => {
-      if (card.dataset.subUrl) {
-        attachOfficialDocReader(card, ".btn-sub-read", card.dataset.subUrl, card.dataset.subTitle, "empleo", { openLabel: "Ver laudos acá", closeLabel: "Ocultar" });
-      }
+    detail.querySelectorAll("[data-doc-idx]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const doc = docs[Number(row.dataset.docIdx)];
+        if (doc?.url) openDocViewer({ url: doc.url, titulo: doc.titulo, kicker }, "empleo");
+      });
     });
-    detail.querySelectorAll("article[data-doc-url]").forEach((card) => {
-      attachOfficialDocReader(card, ".btn-doc-read", card.dataset.docUrl, card.dataset.docTitle, "empleo", { openLabel: "Leer acá", closeLabel: "Ocultar" });
+    $("#btn-salarios-detail-ask")?.addEventListener("click", () => {
+      askInNewThread(`Explicame en lenguaje claro qué actividades entran en el Grupo ${info.grupo} de los Consejos de Salarios (${cleanTitle}) y cuáles son los últimos ajustes, salarios mínimos y convenios vigentes.`, "all");
     });
   }
 
@@ -4548,61 +4541,18 @@
           <div class="parl-item-meta">${esc(subParts.join(" · ") || "Declaración jurada")}</div>
           <div class="parl-item-title">${esc(it.nombre || it.titulo_pagina || "Declaración oficial")}</div>
           <div class="parl-item-links">
-            ${it.url_pdf ? `<button type="button" class="btn-outline-modern btn-jutep-read" style="height:30px;padding:0 10px;font-size:12.5px;">Leer documento</button>` : ""}
-            <button type="button" class="btn-text-accent btn-jutep-ask">Analizar en el asistente →</button>
-            <a href="${esc(safeUrl(it.url_pdf || it.url_pagina))}" target="_blank" rel="noopener noreferrer">Ver documento ↗</a>
+            ${it.url_pdf ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-jutep-read">Ver declaración</button>` : ""}
+            <button type="button" class="btn-text-accent btn-jutep-ask">Explicar</button>
+            <a href="${esc(safeUrl(it.url_pdf || it.url_pagina))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>
           </div>
           <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-jutep-ask")?.addEventListener("click", () => {
           askInNewThread(`Buscá y explicame en lenguaje claro la declaración jurada de bienes e ingresos de ${it.nombre || ""}${it.cargo ? ` (${it.cargo})` : ""}${it.anio ? ` del año ${it.anio}` : ""}.`, "jutep");
         });
-        const readBtn = card.querySelector(".btn-jutep-read");
-        const preview = card.querySelector(".doc-preview-box");
-        readBtn?.addEventListener("click", async () => {
-          if (!preview.hidden) {
-            preview.hidden = true;
-            readBtn.textContent = "Leer documento";
-            return;
-          }
-          readBtn.disabled = true;
-          readBtn.textContent = "Leyendo…";
-          preview.hidden = false;
-          preview.innerHTML = `<span class="surface-muted">Abriendo y extrayendo el texto oficial…</span>`;
-          try {
-            const resp = await fetch("/api/jutep/leer", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ url_pdf: it.url_pdf }),
-            });
-            const data = await readJsonSafe(resp);
-            if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
-            const metodoLbl = data.metodo_lectura === "ocr_visual"
-              ? "Documento escaneado (lectura automática)"
-              : data.metodo_lectura === "texto_digital"
-                ? "Documento digital"
-                : "Sin texto legible";
-            const pagTxt = data.paginas ? ` · ${data.paginas} pág.` : "";
-            preview.innerHTML = `
-              <div class="surface-top-row" style="gap:8px;flex-wrap:wrap;">
-                <span class="mono-pill">${esc(metodoLbl + pagTxt)}</span>
-                <button type="button" class="btn-text-accent btn-jutep-sum">Resumir patrimonio con el asistente →</button>
-              </div>
-              ${data.texto
-                ? `<pre class="doc-preview-text">${esc(data.texto)}</pre>`
-                : `<p class="surface-muted" style="margin:0;">${esc(data.nota || "No se pudo leer el contenido automáticamente. Podés abrir el documento oficial.")}</p>`}
-            `;
-            preview.querySelector(".btn-jutep-sum")?.addEventListener("click", () => {
-              askInNewThread(`Resumí en lenguaje claro el patrimonio, inmuebles, vehículos, deudas e ingresos de la declaración jurada de ${it.nombre || ""}${it.anio ? ` (${it.anio})` : ""} usando este documento oficial: ${it.url_pdf}`, "jutep");
-            });
-            readBtn.textContent = "Ocultar texto";
-          } catch (err) {
-            preview.innerHTML = `<p class="surface-muted" style="margin:0;">${esc(friendlyErr(err, "No se pudo leer el documento en este momento."))}</p>`;
-            readBtn.textContent = "Reintentar lectura";
-          } finally {
-            readBtn.disabled = false;
-          }
-        });
+        if (it.url_pdf) {
+          attachOfficialDocReader(card, ".btn-jutep-read", it.url_pdf, `Declaración jurada · ${it.nombre || ""}`, "jutep", { openLabel: "Ver declaración", kicker: subParts.join(" · ") });
+        }
         box.appendChild(card);
       });
     } catch {
@@ -4660,8 +4610,8 @@
           ${temas.length ? `<div class="parl-item-meta" style="margin-top:4px;">${temas.map((t) => esc(t)).join(" · ")}</div>` : ""}
           ${s.extracto ? `<p class="bjn-excerpt">${esc(s.extracto.slice(0, 420))}${s.extracto.length > 420 ? "…" : ""}</p>` : ""}
           <div class="parl-item-links">
-            ${fullTxt ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-bjn-read">Leer sentencia acá</button>` : ""}
-            <button type="button" class="btn-text-accent btn-bjn-ask">Explicar sentencia en claro →</button>
+            ${fullTxt ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-bjn-read">Leer sentencia</button>` : ""}
+            <button type="button" class="btn-text-accent btn-bjn-ask">Explicar</button>
             <a href="${esc(safeUrl(s.url || "https://bjn.poderjudicial.gub.uy/"))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">BJN ↗</a>
           </div>
           <div class="doc-preview-box" hidden></div>
@@ -4670,36 +4620,28 @@
           askInNewThread(`Explicame en lenguaje claro qué decidió la sentencia ${s.numero || ""} de ${s.sede || ""} (${s.fecha || ""}) sobre "${q}" y qué criterio judicial establece.`, "jurisprudencia");
         });
         const readBtn = card.querySelector(".btn-bjn-read");
-        const boxPrev = card.querySelector(".doc-preview-box");
-        readBtn?.addEventListener("click", () => {
-          if (!boxPrev.hidden) {
-            boxPrev.hidden = true;
-            readBtn.textContent = "Leer sentencia acá";
-            return;
-          }
-          if (!boxPrev.dataset.rendered) {
-            const metaLine = [
-              s.ficha ? `Ficha: ${s.ficha}` : "",
-              s.procedimiento ? `Procedimiento: ${s.procedimiento}` : "",
-              (s.firmantes || []).length ? `Firmantes: ${s.firmantes.join(", ")}` : "",
-            ].filter(Boolean).join(" · ");
-            boxPrev.innerHTML = `
-              <div class="doc-preview-toolbar">
-                <span class="mono-pill">${s.truncado ? "Primeros 14.000 caracteres" : "Texto completo disponible"}</span>
-                <button type="button" class="btn-text-accent btn-bjn-copy">Copiar sentencia</button>
-              </div>
-              ${metaLine ? `<div class="parl-item-meta">${esc(metaLine)}</div>` : ""}
-              <pre class="bjn-full-text">${esc(fullTxt)}</pre>
-            `;
-            boxPrev.querySelector(".btn-bjn-copy")?.addEventListener("click", async () => {
-              try { await navigator.clipboard.writeText(fullTxt); toast("Sentencia copiada"); }
-              catch { toast("No se pudo copiar"); }
-            });
-            boxPrev.dataset.rendered = "1";
-          }
-          boxPrev.hidden = false;
-          readBtn.textContent = "Ocultar";
-        });
+        const bjnOpen = () => {
+          const metaLine = [
+            s.ficha ? `Ficha: ${s.ficha}` : "",
+            s.procedimiento ? `Procedimiento: ${s.procedimiento}` : "",
+            (s.firmantes || []).length ? `Firmantes: ${s.firmantes.join(", ")}` : "",
+          ].filter(Boolean).join(" · ");
+          openDocViewer({
+            titulo: `Sentencia ${s.numero || "S/N"} · ${s.fecha || ""}`,
+            kicker: s.sede || "Poder Judicial",
+            url: s.url || "",
+            text: `${metaLine ? metaLine + "\n\n" : ""}${fullTxt}${s.truncado ? "\n\n(…el texto sigue en el sitio oficial)" : ""}`,
+          }, "jurisprudencia");
+        };
+        if (readBtn) {
+          readBtn.addEventListener("click", (ev) => { ev.stopPropagation(); bjnOpen(); });
+          card.classList.add("is-openable");
+          card.addEventListener("click", (ev) => {
+            if (ev.target.closest("a, button")) return;
+            if (String(window.getSelection?.() || "").trim()) return;
+            bjnOpen();
+          });
+        }
         box.appendChild(card);
       });
     } catch {
@@ -4887,105 +4829,349 @@
     `;
   }
 
-  function attachOfficialDocReader(card, btnSelector, url, titulo, scope = "all", opts = {}) {
-    const readBtn = card?.querySelector(btnSelector);
-    const preview = card?.querySelector(".doc-preview-box");
-    if (!readBtn || !preview || !url) return;
-    const openLabel = opts.openLabel || readBtn.textContent.trim() || "Leer acá";
-    const closeLabel = opts.closeLabel || "Ocultar";
+  /* ==================== VISOR DE DOCUMENTOS (PDF real + páginas limpias) ==================== */
+  const DV_ICONS = {
+    back: `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>`,
+    close: `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`,
+    spark: `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8 6.7 6.7 8 2.2Z"/></svg>`,
+    text: `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 4h10M3 7h10M3 10h7M3 13h5"/></svg>`,
+    doc: `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h5.2l3 3v8.6H4V2.2Z"/><path d="M9.2 2.2v3h3"/></svg>`,
+    ext: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5V13h-8.5V4.5H6.5"/></svg>`,
+    download: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M3 13.2h10"/></svg>`,
+    chev: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>`,
+  };
 
-    async function loadIntoPreview(targetUrl, targetTitle, parentState = null) {
-      preview.hidden = false;
-      preview.innerHTML = `<span class="surface-muted">Abriendo y leyendo el contenido oficial acá mismo…</span>`;
+  const docViewer = { el: null, stack: [], current: null, scope: "all", reqId: 0, lastFocus: null };
+
+  function dvIsPdfUrl(u) {
+    try { return /\.pdf$/i.test(new URL(u).pathname); } catch { return false; }
+  }
+  function dvCanInlinePdf() {
+    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    return navigator.pdfViewerEnabled !== false && !coarse && window.innerWidth >= 720;
+  }
+  function dvPdfSrc(u) { return `/api/documento/pdf?url=${encodeURIComponent(u)}`; }
+
+  function ensureDocViewer() {
+    if (docViewer.el) return docViewer.el;
+    const el = document.createElement("div");
+    el.className = "dv-overlay";
+    el.id = "doc-viewer";
+    el.hidden = true;
+    el.innerHTML = `
+      <div class="dv-panel" role="dialog" aria-modal="true" aria-labelledby="dv-title">
+        <header class="dv-head">
+          <button type="button" class="dv-icon dv-back" data-tip="Volver" aria-label="Volver">${DV_ICONS.back}</button>
+          <div class="dv-titles">
+            <span class="dv-kicker"></span>
+            <h2 class="dv-title" id="dv-title"></h2>
+          </div>
+          <div class="dv-actions">
+            <button type="button" class="dv-icon dv-toggle-text" data-tip="Ver como texto" aria-label="Ver como texto">${DV_ICONS.text}</button>
+            <button type="button" class="dv-icon dv-explain" data-tip="Explicar en simple" aria-label="Explicar en simple">${DV_ICONS.spark}</button>
+            <a class="dv-icon dv-original" data-tip="Ver en el sitio oficial" aria-label="Ver en el sitio oficial" target="_blank" rel="noopener noreferrer">${DV_ICONS.ext}</a>
+            <button type="button" class="dv-icon dv-close" data-tip="Cerrar" aria-label="Cerrar">${DV_ICONS.close}</button>
+          </div>
+        </header>
+        <div class="dv-body"></div>
+      </div>`;
+    document.body.appendChild(el);
+    el.addEventListener("click", (ev) => { if (ev.target === el) closeDocViewer(); });
+    el.querySelector(".dv-close").addEventListener("click", closeDocViewer);
+    el.querySelector(".dv-back").addEventListener("click", () => {
+      const prev = docViewer.stack.pop();
+      if (prev) dvRender(prev, false);
+    });
+    el.querySelector(".dv-explain").addEventListener("click", () => {
+      const cur = docViewer.current;
+      if (!cur) return;
+      const ref = cur.url ? `: ${cur.url}` : "";
+      closeDocViewer();
+      askInNewThread(`Leé y explicame en simple, como para cualquier vecino, qué dice este documento oficial ("${cur.titulo || "documento"}")${ref}`, docViewer.scope);
+    });
+    el.querySelector(".dv-toggle-text").addEventListener("click", () => {
+      const cur = docViewer.current;
+      if (!cur || !cur.url) return;
+      const mode = cur.mode === "pdf" ? "pdftext" : "pdf";
+      dvRender({ ...cur, mode }, false);
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && docViewer.el && !docViewer.el.hidden) closeDocViewer();
+    });
+    docViewer.el = el;
+    return el;
+  }
+
+  function closeDocViewer() {
+    if (!docViewer.el) return;
+    docViewer.reqId++;
+    docViewer.el.classList.remove("is-open");
+    document.body.classList.remove("dv-lock");
+    setTimeout(() => {
+      if (!docViewer.el.classList.contains("is-open")) {
+        docViewer.el.hidden = true;
+        docViewer.el.querySelector(".dv-body").innerHTML = "";
+      }
+    }, 220);
+    docViewer.stack = [];
+    docViewer.current = null;
+    docViewer.lastFocus?.focus?.();
+  }
+
+  /** Open the shared in-app viewer. item: { url, titulo, kicker, mode?, text? } */
+  function openDocViewer(item, scope = "all") {
+    const el = ensureDocViewer();
+    docViewer.scope = scope || "all";
+    docViewer.stack = [];
+    docViewer.lastFocus = document.activeElement;
+    el.hidden = false;
+    document.body.classList.add("dv-lock");
+    requestAnimationFrame(() => el.classList.add("is-open"));
+    dvRender(item, false);
+    setTimeout(() => el.querySelector(".dv-close")?.focus(), 60);
+  }
+
+  function dvPush(item) {
+    if (docViewer.current) docViewer.stack.push(docViewer.current);
+    dvRender(item, false);
+  }
+
+  function dvSetChrome(item) {
+    const el = docViewer.el;
+    el.querySelector(".dv-title").textContent = item.titulo || "Documento oficial";
+    el.querySelector(".dv-kicker").textContent = item.kicker || "";
+    el.querySelector(".dv-kicker").hidden = !item.kicker;
+    el.querySelector(".dv-back").hidden = docViewer.stack.length === 0;
+    const orig = el.querySelector(".dv-original");
+    if (item.url) { orig.href = safeUrl(item.url); orig.hidden = false; } else { orig.hidden = true; }
+    const tgl = el.querySelector(".dv-toggle-text");
+    const isPdfish = item.mode === "pdf" || item.mode === "pdftext";
+    tgl.hidden = !isPdfish;
+    tgl.classList.toggle("is-active", item.mode === "pdftext");
+    tgl.dataset.tip = item.mode === "pdftext" ? "Ver el PDF" : "Ver como texto";
+    tgl.setAttribute("aria-label", tgl.dataset.tip);
+    tgl.innerHTML = item.mode === "pdftext" ? DV_ICONS.doc : DV_ICONS.text;
+  }
+
+  function dvLoading(msg = "Abriendo…") {
+    return `<div class="dv-loading"><span class="dv-spinner" aria-hidden="true"></span><span>${esc(msg)}</span></div>`;
+  }
+
+  function dvError(msg, url) {
+    return `<div class="dv-empty">
+      <p>${esc(msg)}</p>
+      ${url ? `<a class="dv-link" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">Abrir en el sitio oficial ${DV_ICONS.ext}</a>` : ""}
+    </div>`;
+  }
+
+  function dvParagraphs(text) {
+    const blocks = String(text || "").split(/\n{2,}|\n(?=[A-ZÁÉÍÓÚÑ0-9][^\n]{0,80}\n)/).map((b) => b.trim()).filter(Boolean);
+    return blocks.map((b) => `<p>${esc(b).replace(/\n/g, "<br>")}</p>`).join("");
+  }
+
+  async function dvRender(item, _unused) {
+    ensureDocViewer();
+    const body = docViewer.el.querySelector(".dv-body");
+    const myReq = ++docViewer.reqId;
+    let it = { ...item };
+    if (!it.mode) {
+      if (it.text != null) it.mode = "text";
+      else if (it.url && dvIsPdfUrl(it.url)) it.mode = "pdf";
+      else it.mode = "page";
+    }
+    docViewer.current = it;
+    dvSetChrome(it);
+    body.scrollTop = 0;
+    body.className = "dv-body";
+
+    if (it.mode === "text") {
+      body.innerHTML = `<article class="dv-prose">${dvParagraphs(it.text)}</article>`;
+      return;
+    }
+
+    if (it.mode === "pdf") {
+      body.classList.add("is-pdf");
+      if (dvCanInlinePdf()) {
+        body.innerHTML = `${dvLoading("Abriendo el PDF…")}<iframe class="dv-pdf-frame" title="${esc(it.titulo || "Documento PDF")}" src="${esc(dvPdfSrc(it.url))}#view=FitH"></iframe>`;
+        const fr = body.querySelector("iframe");
+        fr.addEventListener("load", () => body.querySelector(".dv-loading")?.remove(), { once: true });
+      } else {
+        body.innerHTML = dvLoading("Abriendo el PDF…");
+        dvRenderPdfJs(body, it.url, myReq);
+      }
+      return;
+    }
+
+    if (it.mode === "pdftext") {
+      body.innerHTML = dvLoading("Pasando el documento a texto…");
       try {
         const resp = await fetch("/api/documento/leer", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: targetUrl, query: "" }),
+          body: JSON.stringify({ url: it.url, query: "" }),
         });
         const data = await readJsonSafe(resp);
+        if (myReq !== docViewer.reqId) return;
         if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
-        const metodoLbl = data.metodo_lectura === "lectura_visual"
-          ? "Escaneado (lectura automática)"
-          : data.metodo_lectura === "texto_digital"
-            ? "Documento digital"
-            : data.tipo_documento === "html"
-              ? "Página oficial"
-              : "Documento oficial";
-        const pagTxt = data.paginas ? ` · ${data.paginas} pág.` : "";
-        const bodyTxt = data.texto || data.extracto || "";
-        const pdfLinks = Array.isArray(data.pdfs_enlazados) ? data.pdfs_enlazados.slice(0, 8) : [];
-        const curState = { url: targetUrl, title: targetTitle };
-        preview.innerHTML = `
-          <div class="doc-preview-toolbar">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              ${parentState ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-doc-back">← Volver</button>` : ""}
-              <span class="mono-pill">${esc(metodoLbl + pagTxt)}</span>
-            </div>
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              ${bodyTxt ? `<button type="button" class="btn-text-accent btn-doc-copy">Copiar texto</button>` : ""}
-              <button type="button" class="btn-text-accent btn-doc-sum">Explicar en simple →</button>
-              <a href="${esc(safeUrl(targetUrl))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>
-            </div>
-          </div>
-          ${bodyTxt
-            ? `<pre class="doc-preview-text">${esc(bodyTxt)}</pre>`
-            : `<p class="surface-muted" style="margin:0;">${esc(data.nota || "No se pudo extraer texto legible de este enlace.")}</p>`}
-          ${pdfLinks.length ? `
-            <div class="doc-attached-wrap">
-              <span class="mono-meta">Documentos adjuntos (${pdfLinks.length})</span>
-              <div class="doc-attached-list">
-                ${pdfLinks.map((p, idx) => `<button type="button" class="doc-pdf-chip" data-pdf-idx="${idx}">${esc(p.titulo || `Documento ${idx + 1}`)}</button>`).join("")}
-              </div>
-            </div>
-          ` : ""}
-        `;
-        preview.querySelector(".btn-doc-back")?.addEventListener("click", () => {
-          loadIntoPreview(parentState.url, parentState.title, null);
-        });
-        preview.querySelector(".btn-doc-copy")?.addEventListener("click", async () => {
-          try { await navigator.clipboard.writeText(bodyTxt); toast("Texto copiado"); }
-          catch { toast("No se pudo copiar"); }
-        });
-        preview.querySelector(".btn-doc-sum")?.addEventListener("click", () => {
-          askInNewThread(`Leé y resumime en lenguaje claro los puntos principales de este documento oficial ("${targetTitle || "documento"}"): ${targetUrl}`, scope);
-        });
-        preview.querySelectorAll("[data-pdf-idx]").forEach((chip) => {
-          chip.addEventListener("click", () => {
-            const p = pdfLinks[Number(chip.dataset.pdfIdx)];
-            if (p && p.url) loadIntoPreview(p.url, p.titulo || targetTitle, curState);
-          });
-        });
-        readBtn.dataset.loaded = "1";
-        readBtn.textContent = closeLabel;
+        const txt = data.texto || data.extracto || "";
+        body.innerHTML = txt
+          ? `<article class="dv-prose">${data.paginas ? `<p class="dv-meta">${esc(data.paginas)} páginas</p>` : ""}${dvParagraphs(txt)}</article>`
+          : dvError(data.nota || "Este documento no tiene texto legible (puede estar escaneado). Mirá el PDF.", "");
       } catch (err) {
-        preview.innerHTML = `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <p class="surface-muted" style="margin:0;">${esc(friendlyErr(err, "No se pudo leer este contenido automáticamente."))}</p>
-            <a href="${esc(safeUrl(targetUrl))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Ver original ↗</a>
-          </div>
-        `;
-        readBtn.textContent = "Reintentar";
-      } finally {
-        readBtn.disabled = false;
+        if (myReq !== docViewer.reqId) return;
+        body.innerHTML = dvError(friendlyErr(err, "No se pudo pasar a texto este documento."), it.url);
       }
+      return;
     }
 
-    readBtn.addEventListener("click", () => {
-      if (!preview.hidden && readBtn.dataset.loaded === "1") {
-        preview.hidden = true;
-        readBtn.textContent = openLabel;
+    // mode === "page": clean structured view (documents first, short text after)
+    body.innerHTML = dvLoading("Abriendo…");
+    try {
+      const params = new URLSearchParams({ url: it.url });
+      if (it.page) params.set("page", String(it.page));
+      const resp = await fetch(`/api/documento/vista?${params.toString()}`);
+      const data = await readJsonSafe(resp);
+      if (myReq !== docViewer.reqId) return;
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      if (data.tipo === "pdf") {
+        dvRender({ ...it, url: data.url || it.url, mode: "pdf" }, false);
         return;
       }
-      if (readBtn.dataset.loaded === "1") {
-        preview.hidden = false;
-        readBtn.textContent = closeLabel;
+      const docs = Array.isArray(data.documentos) ? data.documentos : [];
+      const texto = String(data.texto || "").trim();
+      // A page that is just a wrapper for one PDF → go straight to the PDF
+      if (docs.length === 1 && texto.length < 280 && docs[0].tipo === "pdf" && !it.page) {
+        dvRender({ url: docs[0].url, titulo: it.titulo || data.titulo || docs[0].titulo, kicker: it.kicker, mode: "pdf" }, false);
         return;
       }
-      readBtn.disabled = true;
-      readBtn.textContent = "Leyendo…";
-      loadIntoPreview(url, titulo, null);
+      if (!it.titulo && data.titulo) { it.titulo = data.titulo; dvSetChrome(it); }
+      const prevDocs = Array.isArray(it._docs) ? it._docs : [];
+      const allDocs = prevDocs.concat(docs);
+      it._docs = allDocs;
+      const rows = allDocs.map((d, i) => {
+        const meta = [d.fecha, d.detalle && d.detalle.toLowerCase() !== String(d.titulo || "").toLowerCase() ? d.detalle : "", d.tamano].filter(Boolean).join(" · ");
+        return `<button type="button" class="dv-row" data-dv-doc="${i}">
+          <span class="dv-row-icon">${DV_ICONS.doc}</span>
+          <span class="dv-row-main">
+            <span class="dv-row-title">${esc(d.titulo || "Documento")}</span>
+            ${meta ? `<span class="dv-row-meta">${esc(meta)}</span>` : ""}
+          </span>
+          <span class="dv-row-chev">${DV_ICONS.chev}</span>
+        </button>`;
+      }).join("");
+      body.innerHTML = `
+        ${data.fecha ? `<p class="dv-meta">${esc(data.fecha)}</p>` : ""}
+        ${allDocs.length ? `<div class="dv-section-label">${allDocs.length === 1 ? "1 documento" : `${allDocs.length} documentos`}</div><div class="dv-list">${rows}</div>` : ""}
+        ${data.pagina_siguiente ? `<button type="button" class="dv-more">Ver más antiguos</button>` : ""}
+        ${texto ? (allDocs.length
+          ? `<details class="dv-details"><summary>Texto de la página</summary><article class="dv-prose">${dvParagraphs(texto)}</article></details>`
+          : `<article class="dv-prose">${dvParagraphs(texto)}</article>`) : ""}
+        ${!allDocs.length && !texto ? dvError("Esta página no tiene contenido para mostrar acá.", it.url) : ""}
+      `;
+      body.querySelectorAll("[data-dv-doc]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const d = allDocs[Number(row.dataset.dvDoc)];
+          if (!d) return;
+          docViewer.current = { ...it, _docs: undefined, page: 0 };
+          dvPush({ url: d.url, titulo: d.titulo, kicker: it.titulo || it.kicker || "", mode: d.tipo === "pdf" ? "pdf" : "page" });
+        });
+      });
+      body.querySelector(".dv-more")?.addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "Cargando…";
+        const keepScroll = body.scrollTop;
+        await dvRender({ ...it, page: data.pagina_siguiente, _docs: allDocs }, false);
+        body.scrollTop = keepScroll;
+      });
+    } catch (err) {
+      if (myReq !== docViewer.reqId) return;
+      body.innerHTML = dvError(friendlyErr(err, "No se pudo abrir este contenido acá."), it.url);
+    }
+  }
+
+  let _pdfjsPromise = null;
+  function loadPdfJs() {
+    if (!_pdfjsPromise) {
+      const base = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/";
+      _pdfjsPromise = import(`${base}pdf.min.mjs`).then((mod) => {
+        mod.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.mjs`;
+        return mod;
+      }).catch((e) => { _pdfjsPromise = null; throw e; });
+    }
+    return _pdfjsPromise;
+  }
+
+  async function dvRenderPdfJs(body, url, myReq) {
+    try {
+      const pdfjs = await loadPdfJs();
+      const doc = await pdfjs.getDocument({ url: dvPdfSrc(url) }).promise;
+      if (myReq !== docViewer.reqId) return;
+      body.innerHTML = `<div class="dv-pages"></div><p class="dv-meta dv-pages-count">${doc.numPages} ${doc.numPages === 1 ? "página" : "páginas"}</p>`;
+      const wrap = body.querySelector(".dv-pages");
+      const maxPages = Math.min(doc.numPages, 60);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(async (en) => {
+          if (!en.isIntersecting || en.target.dataset.done) return;
+          en.target.dataset.done = "1";
+          io.unobserve(en.target);
+          try {
+            const page = await doc.getPage(Number(en.target.dataset.page));
+            const cssW = wrap.clientWidth || 360;
+            const vp0 = page.getViewport({ scale: 1 });
+            const vp = page.getViewport({ scale: (cssW / vp0.width) * dpr });
+            const canvas = document.createElement("canvas");
+            canvas.width = vp.width; canvas.height = vp.height;
+            canvas.style.width = "100%";
+            en.target.style.aspectRatio = "";
+            en.target.appendChild(canvas);
+            await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+          } catch { /* ignore one page */ }
+        });
+      }, { root: body, rootMargin: "600px 0px" });
+      for (let i = 1; i <= maxPages; i++) {
+        const ph = document.createElement("div");
+        ph.className = "dv-page";
+        ph.dataset.page = String(i);
+        ph.style.aspectRatio = "1 / 1.414";
+        wrap.appendChild(ph);
+        io.observe(ph);
+      }
+    } catch {
+      if (myReq !== docViewer.reqId) return;
+      body.classList.remove("is-pdf");
+      body.innerHTML = `<div class="dv-empty">
+        <p>Tu navegador no puede mostrar el PDF acá adentro.</p>
+        <div class="dv-empty-actions">
+          <a class="dv-btn" href="${esc(dvPdfSrc(url))}" target="_blank" rel="noopener">${DV_ICONS.download} Abrir PDF</a>
+          <button type="button" class="dv-btn dv-btn-quiet dv-as-text">${DV_ICONS.text} Ver como texto</button>
+        </div>
+      </div>`;
+      body.querySelector(".dv-as-text")?.addEventListener("click", () => dvRender({ ...docViewer.current, mode: "pdftext" }, false));
+    }
+  }
+
+  /** Wire a card button to the shared viewer (kept name/signature for all existing call sites). */
+  function attachOfficialDocReader(card, btnSelector, url, titulo, scope = "all", opts = {}) {
+    const readBtn = card?.querySelector(btnSelector);
+    if (!readBtn || !url) return;
+    if (opts.openLabel) readBtn.textContent = opts.openLabel;
+    // The viewer already offers "Ver en el sitio oficial": hide the duplicate link on the card
+    card.querySelectorAll("a.link-quiet-ext").forEach((a) => {
+      if (a.getAttribute("href") === safeUrl(url) || /^original/i.test(a.textContent.trim())) a.classList.add("is-redundant");
     });
+    const open = () => openDocViewer({ url, titulo, kicker: opts.kicker || "" }, scope);
+    readBtn.addEventListener("click", (ev) => { ev.stopPropagation(); open(); });
+    if (!card.dataset.dvOpenable) {
+      card.dataset.dvOpenable = "1";
+      card.classList.add("is-openable");
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest("a, button, input, select, textarea, summary, label, .doc-preview-box")) return;
+        if (window.getSelection && String(window.getSelection()).trim()) return;
+        open();
+      });
+    }
   }
 
   /* ==================== CALCULADORAS: HOGAR (UTE, ALQUILER, SUCIVE) ==================== */

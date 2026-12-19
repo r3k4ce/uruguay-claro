@@ -1135,6 +1135,76 @@ def documento_leer_endpoint(req: DocReadRequest) -> dict[str, Any]:
     return res
 
 
+@app.get("/api/documento/vista")
+def documento_vista_endpoint(
+    url: str = Query(..., min_length=10, max_length=700),
+    page: int = Query(default=0, ge=0, le=50),
+) -> dict[str, Any]:
+    """Clean structured view of an official page: title, attached documents, short text."""
+    from documentos_oficiales import get_official_page_view
+
+    res = get_official_page_view(url, page=page)
+    if res.get("error"):
+        raise HTTPException(status_code=400, detail=str(res["error"]))
+    return res
+
+
+@app.get("/api/documento/pdf")
+def documento_pdf_endpoint(url: str = Query(..., min_length=10, max_length=700)) -> StreamingResponse:
+    """Stream an official PDF same-origin so it can be embedded in the in-app viewer."""
+    import urllib.parse as _up
+
+    from documentos_oficiales import _MAX_PDF_PROXY_BYTES, _is_allowed_official_url, _open_official
+
+    clean = url.strip()
+    if not _is_allowed_official_url(clean):
+        raise HTTPException(status_code=400, detail="Solo se pueden abrir documentos de organismos oficiales de Uruguay.")
+    try:
+        resp = _open_official(clean, timeout=25)
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"El sitio oficial no permitió abrir el documento (HTTP {exc.code}).")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        raise HTTPException(status_code=502, detail="No se pudo abrir el documento oficial en este momento.")
+
+    cl = resp.headers.get("Content-Length")
+    if cl and cl.isdigit() and int(cl) > _MAX_PDF_PROXY_BYTES:
+        resp.close()
+        raise HTTPException(status_code=413, detail="El documento es demasiado grande para verlo acá.")
+    first = resp.read(65536)
+    ct = (resp.headers.get("Content-Type") or "").lower()
+    if not first.startswith(b"%PDF-") and "application/pdf" not in ct:
+        resp.close()
+        raise HTTPException(status_code=415, detail="El enlace no es un PDF.")
+
+    def _iter():
+        sent = len(first)
+        try:
+            yield first
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                sent += len(chunk)
+                if sent > _MAX_PDF_PROXY_BYTES:
+                    break
+                yield chunk
+        finally:
+            resp.close()
+
+    fname = _up.unquote(_up.urlparse(resp.geturl()).path.rsplit("/", 1)[-1]) or "documento.pdf"
+    fname_ascii = re.sub(r"[^A-Za-z0-9._ -]+", "_", fname)[:120] or "documento.pdf"
+    headers = {
+        "Content-Disposition": f'inline; filename="{fname_ascii}"',
+        "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if cl and cl.isdigit():
+        headers["Content-Length"] = cl
+    return StreamingResponse(_iter(), media_type="application/pdf", headers=headers)
+
+
 class EscritoRequest(BaseModel):
     tipo: str = Field(..., min_length=3, max_length=40)
     organismo_o_empresa: str = Field(default="", max_length=200)
