@@ -710,6 +710,25 @@ def catalogo_buscar(
         conn.close()
 
 
+@app.get("/api/catalogo/recurso")
+def catalogo_recurso(
+    resource_id: str = Query(default=""),
+    url: str = Query(default=""),
+    q: str = Query(default=""),
+    limit: int = Query(default=20, ge=1, le=20),
+) -> dict[str, Any]:
+    from rag import query_ckan_resource_live
+
+    rid = (resource_id or "").strip()
+    u = (url or "").strip()
+    if not rid and not u:
+        raise HTTPException(status_code=400, detail="Indicá el recurso o enlace oficial a consultar.")
+    res = query_ckan_resource_live(resource_id=rid, url=u, q=q.strip(), limit=limit)
+    if res.get("error"):
+        raise HTTPException(status_code=400, detail=str(res["error"]))
+    return res
+
+
 @app.get("/api/parlamento/resumen")
 def parlamento_resumen() -> dict[str, Any]:
     conn = get_conn()
@@ -927,6 +946,16 @@ def concursos_abiertos(
     return search_uruguay_concursa_live(query=q, estado="Abierto", limit=limit)
 
 
+@app.get("/api/concursos/{llamado_id}")
+def concurso_detalle(llamado_id: str) -> dict[str, Any]:
+    from fuentes_estado import get_uruguay_concursa_detail
+
+    res = get_uruguay_concursa_detail(llamado_id)
+    if res.get("error"):
+        raise HTTPException(status_code=404, detail=str(res["error"]))
+    return res
+
+
 @app.get("/api/mtss/consejos")
 def mtss_consejos_endpoint(
     q: str = Query(default=""),
@@ -947,6 +976,23 @@ def consumidor_endpoint(
     from fuentes_institucionales import search_defensa_consumidor_live
 
     return search_defensa_consumidor_live(query=q, modo=modo, limit=limit)
+
+
+@app.get("/api/consumidor/establecimientos")
+def consumidor_establecimientos(
+    q: str = Query(default=""),
+    limit: int = Query(default=20, ge=1, le=20),
+) -> dict[str, Any]:
+    from rag import query_ckan_resource_live
+
+    res = query_ckan_resource_live(
+        resource_id="26a1743a-2a63-4712-a220-a5a19879e748",
+        q=q.strip(),
+        limit=limit,
+    )
+    if res.get("error"):
+        raise HTTPException(status_code=400, detail=str(res["error"]))
+    return res
 
 
 @app.get("/api/uaip")

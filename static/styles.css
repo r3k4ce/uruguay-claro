@@ -3434,6 +3434,135 @@ html.theme-transitioning .parl-dip-card {
   margin-top: 6px;
 }
 
+.doc-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-mini-btn {
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+}
+
+.parl-item-links,
+.semana-card-actions {
+  align-items: center;
+}
+
+.link-quiet-ext {
+  color: var(--ink-muted) !important;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  transition: color 130ms var(--ease);
+}
+
+.link-quiet-ext:hover {
+  color: var(--ink) !important;
+  text-decoration: underline;
+}
+
+.doc-attached-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.doc-attached-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.doc-pdf-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.3;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 130ms var(--ease), background 130ms var(--ease), color 130ms var(--ease);
+}
+
+.doc-pdf-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.inline-data-scroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.inline-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.inline-data-table th,
+.inline-data-table td {
+  padding: 7px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  max-width: 240px;
+  word-break: break-word;
+}
+
+.inline-data-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-subtle);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.inline-data-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.concurso-detail-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.concurso-detail-grid strong {
+  color: var(--ink);
+}
+
+.bjn-full-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
 .fuentes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

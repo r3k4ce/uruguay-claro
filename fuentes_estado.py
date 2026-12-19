@@ -387,6 +387,8 @@ def search_bjn_live(
                     "firmantes": [str(f) for f in firmantes[:4]],
                     "tematizaciones": temas_clean,
                     "extracto": excerpt,
+                    "texto_completo": clean_txt[:14000],
+                    "truncado": len(clean_txt) > 14000,
                     "url": "https://bjn.poderjudicial.gub.uy/",
                 }
             )

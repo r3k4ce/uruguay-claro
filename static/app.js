@@ -594,7 +594,10 @@
     if (viewName === "presupuesto" && !state.budgetLoaded) loadBudgetSummary(state.budgetYear);
     if (viewName === "parlamento" && !state.parlamentoLoaded) loadParlamentoSummary();
     if (viewName === "salarios" && !state.salariosLoaded) loadSalariosCatalog("");
-    if (viewName === "consumidor" && !state.consumidorLoaded) runConsumidorSearch("");
+    if (viewName === "consumidor" && !state.consumidorLoaded) {
+      runConsumidorSearch("");
+      runConsumidorEstablecimientos("");
+    }
     if (viewName === "control") setControlTab(state.controlTab || "tcr");
     if (viewName === "jutep" && !state.jutepLoaded) runJutepSearch();
     if (viewName === "jurisprudencia" && !state.bjnLoaded) runBjnSearch("despido abusivo", "");
@@ -2888,21 +2891,96 @@
       list.forEach((ds) => {
         const card = document.createElement("article");
         card.className = "dataset-card";
+        const resources = Array.isArray(ds.resources) ? ds.resources : [];
+        const queryable = resources.filter((r) => r.datastore_active || /csv|json|txt/i.test(r.format || ""));
+        const defaultRes = queryable.find((r) => r.datastore_active) || queryable[0] || null;
         card.innerHTML = `
           <span class="dataset-org">${esc(ds.organization || "Organismo público")}</span>
           <h3 class="dataset-title">${esc(ds.title)}</h3>
           <p class="dataset-desc">${esc(ds.notes || "Publicación oficial de datos abiertos.")}</p>
           <div class="dataset-foot">
             <span>Act. ${esc(ds.metadata_modified || "s/f")}</span>
-            <div style="display:flex;gap:12px;align-items:center;">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              ${defaultRes ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-ds-data">Ver datos acá</button>` : ""}
               <button type="button" class="btn-text-accent btn-ds-ask">Explicar</button>
-              <a href="${esc(safeUrl(ds.url))}" target="_blank" rel="noopener noreferrer" style="font-weight:500;">Abrir ↗</a>
+              <a href="${esc(safeUrl(ds.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Portal ↗</a>
             </div>
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-ds-ask").addEventListener("click", () =>
           askInNewThread(`Explicame para qué sirve la publicación oficial "${ds.title}" de ${ds.organization || "el Estado uruguayo"} y qué información contiene.`, "catalogo")
         );
+        const dataBtn = card.querySelector(".btn-ds-data");
+        const preview = card.querySelector(".doc-preview-box");
+        if (dataBtn && preview && defaultRes) {
+          let activeIdx = queryable.indexOf(defaultRes);
+          async function loadResTable(idx, qFilter = "") {
+            const target = queryable[idx] || defaultRes;
+            preview.hidden = false;
+            preview.innerHTML = `<span class="surface-muted">Cargando filas reales desde el registro oficial…</span>`;
+            const params = new URLSearchParams({ limit: "20" });
+            if (target.datastore_active && target.id) params.set("resource_id", target.id);
+            else if (target.url) params.set("url", target.url);
+            if (qFilter) params.set("q", qFilter);
+            try {
+              const resp = await fetch(`/api/catalogo/recurso?${params.toString()}`);
+              const rd = await readJsonSafe(resp);
+              if (!resp.ok) throw new Error(rd.detail || `HTTP ${resp.status}`);
+              const totalNum = rd.es_total_filtrado ? rd.total_coincidencias_filtro : rd.total_registros;
+              const totalTxt = totalNum != null ? `${fmtInt(totalNum)} filas${rd.es_total_filtrado ? " (filtradas)" : ""}` : `${(rd.filas || []).length} filas`;
+              preview.innerHTML = `
+                <div class="doc-preview-toolbar">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="mono-pill">${esc(totalTxt)}</span>
+                    ${queryable.length > 1 ? `<select class="select-modern ds-res-select" style="height:28px;font-size:12px;padding:0 6px;">${queryable.map((r, i) => `<option value="${i}" ${i === idx ? "selected" : ""}>${esc(r.name || r.format || `Archivo ${i + 1}`)}</option>`).join("")}</select>` : ""}
+                  </div>
+                  <a href="${esc(safeUrl(rd.url_oficial || target.url || ds.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Archivo ↗</a>
+                </div>
+                <form class="inline-bar ds-table-filter" style="gap:6px;">
+                  <input type="search" class="input-modern ds-filter-input" style="height:30px;font-size:12.5px;" value="${esc(qFilter)}" placeholder="Filtrar filas dentro de este archivo…" />
+                  <button type="submit" class="btn-outline-modern doc-mini-btn">Filtrar</button>
+                </form>
+                ${renderInlineTableHTML(rd.campos, rd.filas)}
+              `;
+              preview.querySelector(".ds-res-select")?.addEventListener("change", (ev) => {
+                activeIdx = Number(ev.target.value);
+                loadResTable(activeIdx, "");
+              });
+              preview.querySelector(".ds-table-filter")?.addEventListener("submit", (ev) => {
+                ev.preventDefault();
+                loadResTable(activeIdx, preview.querySelector(".ds-filter-input").value.trim());
+              });
+              dataBtn.dataset.loaded = "1";
+              dataBtn.textContent = "Ocultar datos";
+            } catch (err) {
+              preview.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <p class="surface-muted" style="margin:0;">${esc(friendlyErr(err, "Este archivo no permite vista previa directa."))}</p>
+                  <a href="${esc(safeUrl(target.url || ds.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>
+                </div>
+              `;
+              dataBtn.textContent = "Reintentar";
+            } finally {
+              dataBtn.disabled = false;
+            }
+          }
+          dataBtn.addEventListener("click", () => {
+            if (!preview.hidden && dataBtn.dataset.loaded === "1") {
+              preview.hidden = true;
+              dataBtn.textContent = "Ver datos acá";
+              return;
+            }
+            if (dataBtn.dataset.loaded === "1") {
+              preview.hidden = false;
+              dataBtn.textContent = "Ocultar datos";
+              return;
+            }
+            dataBtn.disabled = true;
+            dataBtn.textContent = "Cargando…";
+            loadResTable(activeIdx, "");
+          });
+        }
         grid.appendChild(card);
       });
     } catch {
@@ -2921,21 +2999,36 @@
     items.forEach((p) => {
       const card = document.createElement("article");
       card.className = "parl-item";
-      const links = [];
-      if (p.url_oficio) links.push(`<a href="${esc(safeUrl(p.url_oficio))}" target="_blank" rel="noopener noreferrer">Oficio ↗</a>`);
-      if (p.url_contestacion) links.push(`<a href="${esc(safeUrl(p.url_contestacion))}" target="_blank" rel="noopener noreferrer">Contestación ↗</a>`);
+      const readBtns = [];
+      const extLinks = [];
+      if (p.url_oficio) {
+        readBtns.push(`<button type="button" class="btn-outline-modern doc-mini-btn btn-ped-oficio">Leer oficio</button>`);
+        extLinks.push(`<a href="${esc(safeUrl(p.url_oficio))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Oficio ↗</a>`);
+      }
+      if (p.url_contestacion) {
+        readBtns.push(`<button type="button" class="btn-outline-modern doc-mini-btn btn-ped-contest">Leer contestación</button>`);
+        extLinks.push(`<a href="${esc(safeUrl(p.url_contestacion))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Contestación ↗</a>`);
+      }
       card.innerHTML = `
         <div class="parl-item-meta">${esc(p.organismo || "Organismo")} · ${esc(p.fecha || "")} · ${esc(p.estado || "En trámite")}</div>
         <div class="parl-item-title">${esc(p.tema || "")}</div>
         <div class="parl-item-meta">${esc(p.autores || "")}</div>
         <div class="parl-item-links">
-          ${links.join("")}
+          ${readBtns.join("")}
           <button type="button" class="btn-text-accent btn-explain-ped">Explicar →</button>
+          ${extLinks.join("")}
         </div>
+        <div class="doc-preview-box" hidden></div>
       `;
       card.querySelector(".btn-explain-ped").addEventListener("click", () => {
         askInNewThread(`Resumí en lenguaje claro este pedido de informes al ${p.organismo} (${p.fecha}) de ${p.autores}: "${p.tema}".`, "parlamento");
       });
+      if (p.url_oficio) {
+        attachOfficialDocReader(card, ".btn-ped-oficio", p.url_oficio, `Oficio: ${p.tema || ""}`, "parlamento", { openLabel: "Leer oficio", closeLabel: "Ocultar oficio" });
+      }
+      if (p.url_contestacion) {
+        attachOfficialDocReader(card, ".btn-ped-contest", p.url_contestacion, `Contestación: ${p.tema || ""}`, "parlamento", { openLabel: "Leer contestación", closeLabel: "Ocultar contestación" });
+      }
       box.appendChild(card);
     });
   }
@@ -2973,13 +3066,18 @@
           <div class="parl-item-title">${esc(p.titulo || "")}</div>
           <div class="parl-item-meta">${esc(p.cuerpo || "")}${p.ultima_actuacion ? ` · ${esc(p.ultima_actuacion)}` : ""}</div>
           <div class="parl-item-links">
-            <a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">Ver ficha ↗</a>
+            ${p.url ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-proy-read">Leer ficha acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-explain-proy">Explicar →</button>
+            ${p.url ? `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-explain-proy").addEventListener("click", () => {
           askInNewThread(`Explicame de qué trata el proyecto parlamentario Asunto N° ${p.asunto_nro} ("${p.titulo}") y cuál es su estado actual.`, "parlamento");
         });
+        if (p.url) {
+          attachOfficialDocReader(card, ".btn-proy-read", p.url, p.titulo || `Asunto ${p.asunto_nro}`, "parlamento", { openLabel: "Leer ficha acá", closeLabel: "Ocultar" });
+        }
         box.appendChild(card);
       });
     } catch {
@@ -3128,13 +3226,16 @@
           </div>
           <h3 class="semana-card-title">${esc(titulo)}</h3>
           <div class="semana-card-actions">
+            ${url !== "#" ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-sem-read">Leer acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-sem-ask">Explicar en claro →</button>
-            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Fuente ↗</a>` : ""}
+            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-sem-ask").addEventListener("click", () => {
           askInNewThread(`Explicame en lenguaje claro de qué trata la Ley N° ${nro} (${titulo})${fecha ? ` promulgada el ${fecha}` : ""} y qué cambia en la práctica para la gente.`, "all");
         });
+        if (url !== "#") attachOfficialDocReader(card, ".btn-sem-read", url, titulo, "leyes", { openLabel: "Leer acá", closeLabel: "Ocultar" });
       } else if (tabName === "llamados") {
         const fecha = it.fecha || "";
         const cuerpo = it.cuerpo || "";
@@ -3148,13 +3249,16 @@
           </div>
           <h3 class="semana-card-title">${esc(titulo)}</h3>
           <div class="semana-card-actions">
+            ${url !== "#" ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-sem-read">Leer acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-sem-ask">Explicar en claro →</button>
-            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Fuente ↗</a>` : ""}
+            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-sem-ask").addEventListener("click", () => {
           askInNewThread(`Explicame en lenguaje claro este llamado a sala en el Parlamento (${cuerpo || "Poder Legislativo"}${fecha ? `, ${fecha}` : ""}): ${titulo}`, "parlamento");
         });
+        if (url !== "#") attachOfficialDocReader(card, ".btn-sem-read", url, titulo, "parlamento", { openLabel: "Leer acá", closeLabel: "Ocultar" });
       } else if (tabName === "concursos") {
         const numero = it.numero || "";
         const org = it.organismo || "Estado uruguayo";
@@ -3170,13 +3274,60 @@
           <h3 class="semana-card-title">${esc(titulo)}</h3>
           <p class="surface-muted" style="margin:0;font-size:12.5px;">${esc(org)}${salario ? ` · ${esc(salario)}` : ""}</p>
           <div class="semana-card-actions">
-            <button type="button" class="btn-text-accent btn-sem-ask">Ver requisitos →</button>
-            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Postularme ↗</a>` : ""}
+            ${it.id ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-conc-detail">Ver requisitos acá</button>` : ""}
+            <button type="button" class="btn-text-accent btn-sem-ask">Explicar →</button>
+            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Postularme ↗</a>` : ""}
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-sem-ask").addEventListener("click", () => {
           askInNewThread(`Mostrame en lenguaje claro los requisitos, tareas, sueldo y fecha de cierre del llamado ${numero} (${titulo}, ID ${it.id}) en Uruguay Concursa.`, "empleo");
         });
+        const detBtn = card.querySelector(".btn-conc-detail");
+        const detBox = card.querySelector(".doc-preview-box");
+        if (detBtn && detBox && it.id) {
+          detBtn.addEventListener("click", async () => {
+            if (!detBox.hidden && detBtn.dataset.loaded === "1") {
+              detBox.hidden = true;
+              detBtn.textContent = "Ver requisitos acá";
+              return;
+            }
+            if (detBtn.dataset.loaded === "1") {
+              detBox.hidden = false;
+              detBtn.textContent = "Ocultar";
+              return;
+            }
+            detBtn.disabled = true;
+            detBtn.textContent = "Cargando…";
+            detBox.hidden = false;
+            detBox.innerHTML = `<span class="surface-muted">Trayendo ficha oficial del llamado…</span>`;
+            try {
+              const resp = await fetch(`/api/concursos/${encodeURIComponent(it.id)}`);
+              const dd = await readJsonSafe(resp);
+              if (!resp.ok) throw new Error(dd.detail || `HTTP ${resp.status}`);
+              const ll = dd.llamado || {};
+              detBox.innerHTML = `
+                <div class="doc-preview-toolbar">
+                  <span class="mono-pill">${esc(ll.estado || "Abierto")}${ll.salario ? ` · ${esc(ll.salario)}` : ""}</span>
+                  ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Ir a postularme ↗</a>` : ""}
+                </div>
+                <div class="concurso-detail-grid">
+                  ${ll.descripcion_tareas ? `<div><strong>Tareas:</strong> ${esc(ll.descripcion_tareas)}</div>` : ""}
+                  ${ll.requisitos ? `<div><strong>Requisitos:</strong> ${esc(ll.requisitos)}</div>` : ""}
+                  ${ll.regimen_incorporacion ? `<div><strong>Vínculo:</strong> ${esc(ll.regimen_incorporacion)}</div>` : ""}
+                  ${ll.medio_postulacion ? `<div><strong>Cómo postularse:</strong> ${esc(ll.medio_postulacion)}</div>` : ""}
+                </div>
+              `;
+              detBtn.dataset.loaded = "1";
+              detBtn.textContent = "Ocultar";
+            } catch (err) {
+              detBox.innerHTML = `<p class="surface-muted" style="margin:0;">${esc(friendlyErr(err, "No se pudo abrir la ficha completa en este momento."))}</p>`;
+              detBtn.textContent = "Reintentar";
+            } finally {
+              detBtn.disabled = false;
+            }
+          });
+        }
       } else if (tabName === "diario_oficial") {
         const doMeta = state.semanaData.diario_oficial || {};
         const badge = it.organismo || it.seccion || `Edición ${doMeta.fecha_edicion || ""}`;
@@ -3190,13 +3341,16 @@
           </div>
           <h3 class="semana-card-title">${esc(resumen)}</h3>
           <div class="semana-card-actions">
+            ${url !== "#" ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-sem-read">Leer edición acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-sem-ask">Explicar en claro →</button>
-            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">PDF IMPO ↗</a>` : ""}
+            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">PDF ↗</a>` : ""}
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-sem-ask").addEventListener("click", () => {
           askInNewThread(`Explicame en lenguaje claro esta publicación del Diario Oficial (${doMeta.fecha_edicion || ""}): ${resumen}`, "all");
         });
+        if (url !== "#") attachOfficialDocReader(card, ".btn-sem-read", url, `Diario Oficial ${doMeta.fecha_edicion || ""}`, "leyes", { openLabel: "Leer edición acá", closeLabel: "Ocultar" });
       } else if (tabName === "compras") {
         const org = it.organismo || it.unidad_compradora || "Organismo público";
         const tipo = it.tipo_compra || "Compra estatal";
@@ -3218,13 +3372,16 @@
           <h3 class="semana-card-title">${esc(titulo)}</h3>
           <p class="surface-muted" style="margin:0;font-size:12.5px;">${esc(org)} · <strong>${esc(montoFmt)}</strong> · ${esc(prov)}</p>
           <div class="semana-card-actions">
+            ${url !== "#" ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-sem-read">Ver detalle acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-sem-ask">Explicar en claro →</button>
-            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">ARCE ↗</a>` : ""}
+            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">ARCE ↗</a>` : ""}
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-sem-ask").addEventListener("click", () => {
           askInNewThread(`Explicame en lenguaje claro esta compra estatal de ${org} (${fecha}): "${titulo}", adjudicada a ${prov} por ${montoFmt} (${tipo}).`, "compras");
         });
+        if (url !== "#") attachOfficialDocReader(card, ".btn-sem-read", url, titulo, "compras", { openLabel: "Ver detalle acá", closeLabel: "Ocultar" });
       } else {
         const fecha = it.fecha || "";
         const orgClean = String(it.organismo || "").replace(/\*/g, "").replace(/;\s*/g, ", ").trim();
@@ -3240,13 +3397,16 @@
           <h3 class="semana-card-title">${esc(titulo)}</h3>
           ${iniciante ? `<p class="surface-muted" style="margin:0;font-size:12.5px;">Presentado por ${esc(iniciante)}</p>` : ""}
           <div class="semana-card-actions">
+            ${url !== "#" ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-sem-read">Leer acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-sem-ask">Explicar en claro →</button>
-            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Fuente ↗</a>` : ""}
+            ${url !== "#" ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
           </div>
+          <div class="doc-preview-box" hidden></div>
         `;
         card.querySelector(".btn-sem-ask").addEventListener("click", () => {
           askInNewThread(`Explicame en lenguaje claro qué se pregunta y qué contexto hay sobre este pedido de informes en el Parlamento (${badge}${fecha ? `, ${fecha}` : ""}): ${titulo}`, "parlamento");
         });
+        if (url !== "#") attachOfficialDocReader(card, ".btn-sem-read", url, titulo, "parlamento", { openLabel: "Leer acá", closeLabel: "Ocultar" });
       }
       list.appendChild(card);
     });
@@ -4020,9 +4180,9 @@
             <span class="mono-meta">MTSS · Consejo de Salarios Grupo ${esc(info.grupo)}</span>
             <h2 class="reader-heading">${esc(cleanTitle)}</h2>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <button type="button" class="btn-primary-modern" id="btn-salarios-detail-ask">Consultar laudos y aumentos →</button>
-            ${info.url ? `<a href="${esc(safeUrl(info.url))}" target="_blank" rel="noopener noreferrer" class="btn-outline-modern">Ver en MTSS ↗</a>` : ""}
+            ${info.url ? `<a href="${esc(safeUrl(info.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">MTSS ↗</a>` : ""}
           </div>
         </div>
         ${info.error ? `<p class="surface-muted" style="margin:0;">${esc(info.error)}</p>` : ""}
@@ -4030,12 +4190,14 @@
           <h3 class="surface-title" style="font-size:15px;margin:0 0 8px;">Subgrupos (${subs.length})</h3>
           ${subs.length
             ? `<div class="parl-list">${subs.map((s) => `
-                <article class="parl-item">
+                <article class="parl-item" data-sub-url="${esc(s.url || "")}" data-sub-title="${esc(s.titulo)}">
                   <div class="parl-item-title">${esc(s.titulo)}</div>
                   <div class="parl-item-links">
-                    <a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">Abrir en MTSS ↗</a>
+                    ${s.url ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-sub-read">Ver laudos acá</button>` : ""}
                     <button type="button" class="btn-text-accent btn-sub-ask" data-sub="${esc(s.titulo)}">Consultar →</button>
+                    ${s.url ? `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
                   </div>
+                  <div class="doc-preview-box" hidden></div>
                 </article>`).join("")}</div>`
             : `<p class="surface-muted" style="margin:0;">Este grupo no lista subgrupos separados en la página principal del MTSS.</p>`}
         </div>
@@ -4046,12 +4208,12 @@
                 <article class="parl-item" data-doc-url="${esc(doc.url)}" data-doc-title="${esc(doc.titulo)}">
                   <div class="parl-item-title">${esc(doc.titulo)}</div>
                   <div class="parl-item-links">
-                    <button type="button" class="btn-outline-modern btn-doc-read" style="height:30px;padding:0 10px;font-size:12.5px;">Leer documento</button>
-                    <a href="${esc(safeUrl(doc.url))}" target="_blank" rel="noopener noreferrer">Abrir documento ↗</a>
+                    <button type="button" class="btn-outline-modern doc-mini-btn btn-doc-read">Leer acá</button>
+                    <a href="${esc(safeUrl(doc.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>
                   </div>
                   <div class="doc-preview-box" hidden></div>
                 </article>`).join("")}</div>`
-            : `<p class="surface-muted" style="margin:0;">Los laudos y convenios específicos suelen estar publicados dentro de cada subgrupo o en el portal del MTSS.</p>`}
+            : `<p class="surface-muted" style="margin:0;">Tocá «Ver laudos acá» en cualquiera de los subgrupos de arriba para abrir sus convenios y actas sin salir de la app.</p>`}
         </div>
       </div>
     `;
@@ -4063,12 +4225,38 @@
         askInNewThread(`¿Cuál es la información salarial más reciente para el subgrupo "${btn.dataset.sub}" dentro del Grupo ${info.grupo} (${cleanTitle}) del MTSS?`, "all");
       });
     });
+    detail.querySelectorAll("article[data-sub-url]").forEach((card) => {
+      if (card.dataset.subUrl) {
+        attachOfficialDocReader(card, ".btn-sub-read", card.dataset.subUrl, card.dataset.subTitle, "empleo", { openLabel: "Ver laudos acá", closeLabel: "Ocultar" });
+      }
+    });
     detail.querySelectorAll("article[data-doc-url]").forEach((card) => {
-      attachOfficialDocReader(card, ".btn-doc-read", card.dataset.docUrl, card.dataset.docTitle, "empleo");
+      attachOfficialDocReader(card, ".btn-doc-read", card.dataset.docUrl, card.dataset.docTitle, "empleo", { openLabel: "Leer acá", closeLabel: "Ocultar" });
     });
   }
 
   /* ==================== PRECIOS Y CONSUMIDOR (SIPC 2026 / MEF) ==================== */
+  async function runConsumidorEstablecimientos(q = "") {
+    const box = $("#cons-estab-box");
+    const meta = $("#cons-estab-meta");
+    if (!box) return;
+    box.innerHTML = `<span class="surface-muted">Cargando comercios adheridos…</span>`;
+    try {
+      const params = new URLSearchParams({ limit: "20" });
+      if (q) params.set("q", q);
+      const res = await fetch(`/api/consumidor/establecimientos?${params.toString()}`);
+      const d = await readJsonSafe(res);
+      if (!res.ok) throw new Error(d.detail || `HTTP ${res.status}`);
+      const totalNum = d.es_total_filtrado ? d.total_coincidencias_filtro : d.total_registros;
+      if (meta && totalNum != null) {
+        meta.textContent = `${fmtInt(totalNum)} comercio${totalNum === 1 ? "" : "s"}${d.es_total_filtrado ? " (filtrados)" : ""}`;
+      }
+      box.innerHTML = renderInlineTableHTML(d.campos, d.filas);
+    } catch {
+      box.innerHTML = `<p class="surface-muted" style="margin:0;">No se pudieron cargar los comercios adheridos en este momento.</p>`;
+    }
+  }
+
   async function runConsumidorSearch(q = "") {
     const prodBox = $("#cons-productos-list");
     const newsBox = $("#cons-noticias-list");
@@ -4101,14 +4289,14 @@
                 <div class="parl-item-title">${esc(title)}</div>
                 ${meta ? `<div class="parl-item-meta">${esc(meta)}</div>` : ""}
                 <div class="parl-item-links">
-                  <a href="https://www.precios.uy/" target="_blank" rel="noopener noreferrer">Comparar en precios.uy ↗</a>
                   <button type="button" class="btn-text-accent btn-cons-ask" data-prod="${esc(title)}">Consultar precios →</button>
+                  <a href="https://www.precios.uy/" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">precios.uy ↗</a>
                 </div>
               </article>`;
           }).join("");
           prodBox.querySelectorAll(".btn-cons-ask").forEach((b) => {
             b.addEventListener("click", () => {
-              askInNewThread(`Buscá información oficial y referencias recientes de precios en Uruguay para "${b.dataset.prod}" y explicame cómo comparar en el SIPC / precios.uy.`, "all");
+              askInNewThread(`Buscá información oficial y referencias recientes de precios en Uruguay para "${b.dataset.prod}" y decime si hubo alertas o variaciones recientes.`, "all");
             });
           });
         }
@@ -4118,18 +4306,26 @@
         if (!news.length) {
           newsBox.innerHTML = `<p class="surface-muted" style="margin:0;">Sin comunicaciones recientes para mostrar.</p>`;
         } else {
-          newsBox.innerHTML = news.map((n) => `
-            <article class="parl-item">
+          newsBox.innerHTML = "";
+          news.forEach((n) => {
+            const card = document.createElement("article");
+            card.className = "parl-item";
+            card.innerHTML = `
               <div class="parl-item-title">${esc(n.titulo)}</div>
               <div class="parl-item-links">
-                <a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer">Leer comunicado ↗</a>
+                ${n.url ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-news-read">Leer acá</button>` : ""}
                 <button type="button" class="btn-text-accent btn-news-ask" data-title="${esc(n.titulo)}">Resumir →</button>
+                ${n.url ? `<a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
               </div>
-            </article>`).join("");
-          newsBox.querySelectorAll(".btn-news-ask").forEach((b) => {
-            b.addEventListener("click", () => {
-              askInNewThread(`Resumí en lenguaje claro este comunicado del MEF / Defensa del Consumidor: "${b.dataset.title}".`, "all");
+              <div class="doc-preview-box" hidden></div>
+            `;
+            card.querySelector(".btn-news-ask")?.addEventListener("click", () => {
+              askInNewThread(`Resumí en lenguaje claro este comunicado del MEF / Defensa del Consumidor: "${n.titulo}".`, "all");
             });
+            if (n.url) {
+              attachOfficialDocReader(card, ".btn-news-read", n.url, n.titulo, "all", { openLabel: "Leer acá", closeLabel: "Ocultar" });
+            }
+            newsBox.appendChild(card);
           });
         }
       }
@@ -4188,9 +4384,9 @@
           <div class="parl-item-meta">${esc(it.fecha || "Fecha s/d")}${it.es_pdf ? " · Documento oficial" : ""}</div>
           <div class="parl-item-title">${esc(it.titulo)}</div>
           <div class="parl-item-links">
-            ${it.url ? `<button type="button" class="btn-outline-modern btn-doc-read" style="height:30px;padding:0 10px;font-size:12.5px;">Leer documento</button>` : ""}
-            <a href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener noreferrer">Abrir documento ↗</a>
+            ${it.url ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-doc-read">Leer acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-tcr-ask">Explicar resolución →</button>
+            ${it.url ? `<a href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
           </div>
           <div class="doc-preview-box" hidden></div>
         `;
@@ -4198,7 +4394,7 @@
           askInNewThread(`Explicame en lenguaje claro qué trata y qué resuelve esta actuación del Tribunal de Cuentas: "${it.titulo}".`, "all");
         });
         if (it.url) {
-          attachOfficialDocReader(card, ".btn-doc-read", it.url, it.titulo, "all");
+          attachOfficialDocReader(card, ".btn-doc-read", it.url, it.titulo, "all", { openLabel: "Leer acá", closeLabel: "Ocultar" });
         }
         box.appendChild(card);
       });
@@ -4235,9 +4431,9 @@
           <div class="parl-item-title">${esc(it.titulo)}</div>
           ${it.extracto ? `<p class="bjn-excerpt">${esc(it.extracto)}</p>` : ""}
           <div class="parl-item-links">
-            ${it.url ? `<button type="button" class="btn-outline-modern btn-doc-read" style="height:30px;padding:0 10px;font-size:12.5px;">Leer documento</button>` : ""}
-            <a href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener noreferrer">Abrir en UAIP ↗</a>
+            ${it.url ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-doc-read">Leer acá</button>` : ""}
             <button type="button" class="btn-text-accent btn-uaip-ask">Explicar en claro →</button>
+            ${it.url ? `<a href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
           </div>
           <div class="doc-preview-box" hidden></div>
         `;
@@ -4245,7 +4441,7 @@
           askInNewThread(`Explicame en lenguaje claro el criterio de la UAIP en "${it.titulo}".`, "leyes");
         });
         if (it.url) {
-          attachOfficialDocReader(card, ".btn-doc-read", it.url, it.titulo, "leyes");
+          attachOfficialDocReader(card, ".btn-doc-read", it.url, it.titulo, "leyes", { openLabel: "Leer acá", closeLabel: "Ocultar" });
         }
         box.appendChild(card);
       });
@@ -4448,30 +4644,66 @@
         box.innerHTML = `<p class="surface-muted" style="margin:0;">Sin sentencias para "${esc(q)}".</p>`;
         return;
       }
-      box.innerHTML = items.map((s) => {
+      box.innerHTML = "";
+      items.forEach((s) => {
         const badges = [
           ...(s.materias || []).slice(0, 3),
           ...(s.importancia ? [`Importancia ${s.importancia.toLowerCase()}`] : []),
         ];
         const temas = (s.tematizaciones || []).filter(Boolean);
-        return `
-          <article class="parl-item">
-            <div class="parl-item-meta">${esc(s.sede || "Sede judicial")} · Sentencia ${esc(s.numero || "S/N")} · ${esc(s.fecha || "")}${s.tipo ? ` · ${esc(s.tipo)}` : ""}</div>
-            ${badges.length ? `<div class="bjn-tema-list">${badges.map((m) => `<span class="mono-pill">${esc(m)}</span>`).join("")}</div>` : ""}
-            ${temas.length ? `<div class="parl-item-meta" style="margin-top:4px;">${temas.map((t) => esc(t)).join(" · ")}</div>` : ""}
-            ${s.extracto ? `<p class="bjn-excerpt">${esc(s.extracto.slice(0, 520))}${s.extracto.length > 520 ? "…" : ""}</p>` : ""}
-            <div class="parl-item-links">
-              <button type="button" class="btn-text-accent btn-bjn-ask" data-num="${esc(s.numero || "")}" data-sede="${esc(s.sede || "")}" data-fecha="${esc(s.fecha || "")}">Explicar sentencia en claro →</button>
-              <a href="${esc(safeUrl(s.url || "https://bjn.poderjudicial.gub.uy/"))}" target="_blank" rel="noopener noreferrer">Portal BJN ↗</a>
-            </div>
-          </article>`;
-      }).join("");
-      box.querySelectorAll(".btn-bjn-ask").forEach((b) => {
-        b.addEventListener("click", () => {
-          askInNewThread(`Explicame en lenguaje claro qué decidió la sentencia ${b.dataset.num} de ${b.dataset.sede} (${b.dataset.fecha}) sobre "${q}" y qué criterio judicial establece.`, "jurisprudencia");
+        const fullTxt = s.texto_completo || s.extracto || "";
+        const card = document.createElement("article");
+        card.className = "parl-item";
+        card.innerHTML = `
+          <div class="parl-item-meta">${esc(s.sede || "Sede judicial")} · Sentencia ${esc(s.numero || "S/N")} · ${esc(s.fecha || "")}${s.tipo ? ` · ${esc(s.tipo)}` : ""}</div>
+          ${badges.length ? `<div class="bjn-tema-list">${badges.map((m) => `<span class="mono-pill">${esc(m)}</span>`).join("")}</div>` : ""}
+          ${temas.length ? `<div class="parl-item-meta" style="margin-top:4px;">${temas.map((t) => esc(t)).join(" · ")}</div>` : ""}
+          ${s.extracto ? `<p class="bjn-excerpt">${esc(s.extracto.slice(0, 420))}${s.extracto.length > 420 ? "…" : ""}</p>` : ""}
+          <div class="parl-item-links">
+            ${fullTxt ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-bjn-read">Leer sentencia acá</button>` : ""}
+            <button type="button" class="btn-text-accent btn-bjn-ask">Explicar sentencia en claro →</button>
+            <a href="${esc(safeUrl(s.url || "https://bjn.poderjudicial.gub.uy/"))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">BJN ↗</a>
+          </div>
+          <div class="doc-preview-box" hidden></div>
+        `;
+        card.querySelector(".btn-bjn-ask")?.addEventListener("click", () => {
+          askInNewThread(`Explicame en lenguaje claro qué decidió la sentencia ${s.numero || ""} de ${s.sede || ""} (${s.fecha || ""}) sobre "${q}" y qué criterio judicial establece.`, "jurisprudencia");
         });
+        const readBtn = card.querySelector(".btn-bjn-read");
+        const boxPrev = card.querySelector(".doc-preview-box");
+        readBtn?.addEventListener("click", () => {
+          if (!boxPrev.hidden) {
+            boxPrev.hidden = true;
+            readBtn.textContent = "Leer sentencia acá";
+            return;
+          }
+          if (!boxPrev.dataset.rendered) {
+            const metaLine = [
+              s.ficha ? `Ficha: ${s.ficha}` : "",
+              s.procedimiento ? `Procedimiento: ${s.procedimiento}` : "",
+              (s.firmantes || []).length ? `Firmantes: ${s.firmantes.join(", ")}` : "",
+            ].filter(Boolean).join(" · ");
+            boxPrev.innerHTML = `
+              <div class="doc-preview-toolbar">
+                <span class="mono-pill">${s.truncado ? "Primeros 14.000 caracteres" : "Texto completo disponible"}</span>
+                <button type="button" class="btn-text-accent btn-bjn-copy">Copiar sentencia</button>
+              </div>
+              ${metaLine ? `<div class="parl-item-meta">${esc(metaLine)}</div>` : ""}
+              <pre class="bjn-full-text">${esc(fullTxt)}</pre>
+            `;
+            boxPrev.querySelector(".btn-bjn-copy")?.addEventListener("click", async () => {
+              try { await navigator.clipboard.writeText(fullTxt); toast("Sentencia copiada"); }
+              catch { toast("No se pudo copiar"); }
+            });
+            boxPrev.dataset.rendered = "1";
+          }
+          boxPrev.hidden = false;
+          readBtn.textContent = "Ocultar";
+        });
+        box.appendChild(card);
       });
     } catch {
+      if (meta) meta.textContent = "";
       box.innerHTML = `<p class="surface-muted" style="margin:0;">No se pudo consultar la Base de Jurisprudencia Nacional en este momento.</p>`;
     }
   }
@@ -4610,35 +4842,71 @@
   }
 
   /* ==================== LECTOR INLINE DE DOCUMENTOS OFICIALES ==================== */
-  function attachOfficialDocReader(card, btnSelector, url, titulo, scope = "all") {
+  function fmtTableColLabel(col) {
+    const raw = String(col || "").trim();
+    const map = {
+      "id.establecimientos": "ID",
+      "razon.social": "Razón social",
+      "nombre.sucursal": "Sucursal",
+      "direccion": "Dirección",
+      "ccz": "CCZ",
+      "barrio": "Barrio",
+      "cajas": "Cajas",
+      "cadena": "Cadena",
+      "departamento": "Departamento",
+      "ciudad": "Ciudad",
+    };
+    if (map[raw.toLowerCase()]) return map[raw.toLowerCase()];
+    const clean = raw.replace(/[._]+/g, " ").replace(/\s+/g, " ").trim();
+    return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : raw;
+  }
+
+  function fmtTableCell(val) {
+    if (val === null || val === undefined) return "—";
+    const s = String(val).trim();
+    if (!s || /^null$/i.test(s) || /^n\/a$/i.test(s)) return "—";
+    return s;
+  }
+
+  function renderInlineTableHTML(campos, filas) {
+    if (!filas || !filas.length) {
+      return `<p class="surface-muted" style="margin:0;">Sin filas coincidentes en este registro.</p>`;
+    }
+    const cols = (campos && campos.length ? campos : Object.keys(filas[0])).slice(0, 8);
+    return `
+      <div class="inline-data-scroll">
+        <table class="inline-data-table">
+          <thead>
+            <tr>${cols.map((c) => `<th>${esc(fmtTableColLabel(c))}</th>`).join("")}</tr>
+          </thead>
+          <tbody>
+            ${filas.map((row) => `<tr>${cols.map((c) => `<td>${esc(fmtTableCell(row[c]))}</td>`).join("")}</tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function attachOfficialDocReader(card, btnSelector, url, titulo, scope = "all", opts = {}) {
     const readBtn = card?.querySelector(btnSelector);
     const preview = card?.querySelector(".doc-preview-box");
     if (!readBtn || !preview || !url) return;
-    readBtn.addEventListener("click", async () => {
-      if (!preview.hidden && readBtn.dataset.loaded === "1") {
-        preview.hidden = true;
-        readBtn.textContent = "Leer documento";
-        return;
-      }
-      if (readBtn.dataset.loaded === "1") {
-        preview.hidden = false;
-        readBtn.textContent = "Ocultar texto";
-        return;
-      }
-      readBtn.disabled = true;
-      readBtn.textContent = "Leyendo…";
+    const openLabel = opts.openLabel || readBtn.textContent.trim() || "Leer acá";
+    const closeLabel = opts.closeLabel || "Ocultar";
+
+    async function loadIntoPreview(targetUrl, targetTitle, parentState = null) {
       preview.hidden = false;
-      preview.innerHTML = `<span class="surface-muted">Abriendo y extrayendo el contenido oficial…</span>`;
+      preview.innerHTML = `<span class="surface-muted">Abriendo y leyendo el contenido oficial acá mismo…</span>`;
       try {
         const resp = await fetch("/api/documento/leer", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url, query: "" }),
+          body: JSON.stringify({ url: targetUrl, query: "" }),
         });
         const data = await readJsonSafe(resp);
         if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
         const metodoLbl = data.metodo_lectura === "lectura_visual"
-          ? "Documento escaneado (lectura automática)"
+          ? "Escaneado (lectura automática)"
           : data.metodo_lectura === "texto_digital"
             ? "Documento digital"
             : data.tipo_documento === "html"
@@ -4646,28 +4914,77 @@
               : "Documento oficial";
         const pagTxt = data.paginas ? ` · ${data.paginas} pág.` : "";
         const bodyTxt = data.texto || data.extracto || "";
-        const pdfLinks = Array.isArray(data.pdfs_enlazados) ? data.pdfs_enlazados.slice(0, 4) : [];
+        const pdfLinks = Array.isArray(data.pdfs_enlazados) ? data.pdfs_enlazados.slice(0, 8) : [];
+        const curState = { url: targetUrl, title: targetTitle };
         preview.innerHTML = `
-          <div class="surface-top-row" style="gap:8px;flex-wrap:wrap;">
-            <span class="mono-pill">${esc(metodoLbl + pagTxt)}</span>
-            <button type="button" class="btn-text-accent btn-doc-sum">Resumir con el Asistente →</button>
+          <div class="doc-preview-toolbar">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              ${parentState ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-doc-back">← Volver</button>` : ""}
+              <span class="mono-pill">${esc(metodoLbl + pagTxt)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              ${bodyTxt ? `<button type="button" class="btn-text-accent btn-doc-copy">Copiar texto</button>` : ""}
+              <button type="button" class="btn-text-accent btn-doc-sum">Explicar en simple →</button>
+              <a href="${esc(safeUrl(targetUrl))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>
+            </div>
           </div>
           ${bodyTxt
             ? `<pre class="doc-preview-text">${esc(bodyTxt)}</pre>`
-            : `<p class="surface-muted" style="margin:0;">${esc(data.nota || "No se pudo extraer texto legible. Podés abrir el enlace oficial directamente.")}</p>`}
-          ${pdfLinks.length ? `<div class="parl-item-links" style="margin-top:8px;">${pdfLinks.map((p) => `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">${esc(p.titulo || "Documento adjunto")} ↗</a>`).join("")}</div>` : ""}
+            : `<p class="surface-muted" style="margin:0;">${esc(data.nota || "No se pudo extraer texto legible de este enlace.")}</p>`}
+          ${pdfLinks.length ? `
+            <div class="doc-attached-wrap">
+              <span class="mono-meta">Documentos adjuntos (${pdfLinks.length})</span>
+              <div class="doc-attached-list">
+                ${pdfLinks.map((p, idx) => `<button type="button" class="doc-pdf-chip" data-pdf-idx="${idx}">${esc(p.titulo || `Documento ${idx + 1}`)}</button>`).join("")}
+              </div>
+            </div>
+          ` : ""}
         `;
+        preview.querySelector(".btn-doc-back")?.addEventListener("click", () => {
+          loadIntoPreview(parentState.url, parentState.title, null);
+        });
+        preview.querySelector(".btn-doc-copy")?.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(bodyTxt); toast("Texto copiado"); }
+          catch { toast("No se pudo copiar"); }
+        });
         preview.querySelector(".btn-doc-sum")?.addEventListener("click", () => {
-          askInNewThread(`Leé y resumime en lenguaje claro los puntos principales de este documento oficial ("${titulo || "documento"}"): ${url}`, scope);
+          askInNewThread(`Leé y resumime en lenguaje claro los puntos principales de este documento oficial ("${targetTitle || "documento"}"): ${targetUrl}`, scope);
+        });
+        preview.querySelectorAll("[data-pdf-idx]").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const p = pdfLinks[Number(chip.dataset.pdfIdx)];
+            if (p && p.url) loadIntoPreview(p.url, p.titulo || targetTitle, curState);
+          });
         });
         readBtn.dataset.loaded = "1";
-        readBtn.textContent = "Ocultar texto";
+        readBtn.textContent = closeLabel;
       } catch (err) {
-        preview.innerHTML = `<p class="surface-muted" style="margin:0;">${esc(friendlyErr(err, "No se pudo leer el documento en este momento."))}</p>`;
-        readBtn.textContent = "Reintentar lectura";
+        preview.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <p class="surface-muted" style="margin:0;">${esc(friendlyErr(err, "No se pudo leer este contenido automáticamente."))}</p>
+            <a href="${esc(safeUrl(targetUrl))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Ver original ↗</a>
+          </div>
+        `;
+        readBtn.textContent = "Reintentar";
       } finally {
         readBtn.disabled = false;
       }
+    }
+
+    readBtn.addEventListener("click", () => {
+      if (!preview.hidden && readBtn.dataset.loaded === "1") {
+        preview.hidden = true;
+        readBtn.textContent = openLabel;
+        return;
+      }
+      if (readBtn.dataset.loaded === "1") {
+        preview.hidden = false;
+        readBtn.textContent = closeLabel;
+        return;
+      }
+      readBtn.disabled = true;
+      readBtn.textContent = "Leyendo…";
+      loadIntoPreview(url, titulo, null);
     });
   }
 
@@ -5041,10 +5358,15 @@
         </div>
         <p class="surface-muted" style="margin:10px 0 0;line-height:1.55;">${esc(d.texto || "")}</p>
         <div class="parl-item-links" style="margin-top:10px;">
-          <a href="${esc(safeUrl(d.url_fuente || "https://www.inumet.gub.uy/"))}" target="_blank" rel="noopener noreferrer">Abrir INUMET ↗</a>
-          ${d.url_pdf ? `<a href="${esc(safeUrl(d.url_pdf))}" target="_blank" rel="noopener noreferrer">Ver boletín oficial ↗</a>` : ""}
+          ${d.url_pdf ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-clima-read">Leer boletín acá</button>` : ""}
+          <a href="${esc(safeUrl(d.url_fuente || "https://www.inumet.gub.uy/"))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">INUMET ↗</a>
+          ${d.url_pdf ? `<a href="${esc(safeUrl(d.url_pdf))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">PDF ↗</a>` : ""}
         </div>
+        <div class="doc-preview-box" hidden></div>
       `;
+      if (d.url_pdf) {
+        attachOfficialDocReader(box, ".btn-clima-read", d.url_pdf, d.titulo || "Boletín INUMET", "all", { openLabel: "Leer boletín acá", closeLabel: "Ocultar" });
+      }
       if (force) toast("Estado del clima actualizado");
     } catch (err) {
       box.innerHTML = `<p class="surface-muted" style="margin:0;">${esc(friendlyErr(err, "No se pudo consultar INUMET en este momento."))}</p>`;
@@ -5099,7 +5421,7 @@
             <article class="parl-item">
               <div class="parl-item-title">${esc(ch.organismo)}</div>
               <div class="parl-item-meta">${esc(ch.detalle)}</div>
-              <div class="parl-item-links"><a href="${esc(safeUrl(ch.url))}" target="_blank" rel="noopener noreferrer">Sitio oficial ↗</a></div>
+              <div class="parl-item-links"><a href="${esc(safeUrl(ch.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Sitio oficial ↗</a></div>
             </article>
           `).join("")}
         </div>
@@ -5131,8 +5453,8 @@
               <div class="parl-item-meta">${esc([p.tipo, p.especialidad, p.cobertura_snis].filter(Boolean).join(" · ") || "Prestación SNIS")}</div>
               <div class="parl-item-title">${esc(p.nombre)}${p.sinonimo ? ` (${esc(p.sinonimo)})` : ""}</div>
               <div class="parl-item-links">
-                ${p.fnr_o_prestador ? `<a href="${esc(safeUrl(p.fnr_o_prestador))}" target="_blank" rel="noopener noreferrer">Ver en FNR ↗</a>` : ""}
                 <button type="button" class="btn-text-accent btn-serv-salud-ask" data-name="${esc(p.nombre)}">Consultar cobertura →</button>
+                ${p.fnr_o_prestador ? `<a href="${esc(safeUrl(p.fnr_o_prestador))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">FNR ↗</a>` : ""}
               </div>
             </article>
           `).join("") : `<p class="surface-muted" style="margin:0;">Sin coincidencias en el PIAS para "${esc(q)}".</p>`}
@@ -5140,17 +5462,33 @@
         ${ftm.length ? `
           <div style="margin-top:14px;">
             <h3 class="surface-title" style="font-size:14.5px;margin:0 0 8px;">Actualizaciones del Formulario Terapéutico (FTM)</h3>
-            <div class="parl-list">
-              ${ftm.slice(0, 5).map((n) => `
-                <article class="parl-item">
-                  <div class="parl-item-title">${esc(n.titulo)}</div>
-                  <div class="parl-item-links"><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer">Ver ordenanza ↗</a></div>
-                </article>
-              `).join("")}
-            </div>
+            <div class="parl-list" id="serv-ftm-list"></div>
           </div>
         ` : ""}
       `;
+      const ftmList = box.querySelector("#serv-ftm-list");
+      if (ftmList) {
+        ftm.slice(0, 5).forEach((n) => {
+          const card = document.createElement("article");
+          card.className = "parl-item";
+          card.innerHTML = `
+            <div class="parl-item-title">${esc(n.titulo)}</div>
+            <div class="parl-item-links">
+              ${n.url ? `<button type="button" class="btn-outline-modern doc-mini-btn btn-ftm-read">Leer ordenanza acá</button>` : ""}
+              <button type="button" class="btn-text-accent btn-ftm-ask">Explicar →</button>
+              ${n.url ? `<a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer" class="link-quiet-ext">Original ↗</a>` : ""}
+            </div>
+            <div class="doc-preview-box" hidden></div>
+          `;
+          card.querySelector(".btn-ftm-ask")?.addEventListener("click", () => {
+            askInNewThread(`Explicame en lenguaje claro qué cambia esta actualización del FTM del MSP: "${n.titulo}".`, "salud");
+          });
+          if (n.url) {
+            attachOfficialDocReader(card, ".btn-ftm-read", n.url, n.titulo, "salud", { openLabel: "Leer ordenanza acá", closeLabel: "Ocultar" });
+          }
+          ftmList.appendChild(card);
+        });
+      }
       box.querySelectorAll(".btn-serv-salud-ask").forEach((b) => {
         b.addEventListener("click", () => askInNewThread(`Explicame en lenguaje claro si "${b.dataset.name}" está cubierto por el SNIS (PIAS / FNR) en Uruguay y qué requisitos tiene.`, "salud"));
       });
@@ -5710,6 +6048,10 @@
       const q = ($("#cons-search-input")?.value || "").trim();
       $$("[data-cons-preset]").forEach((x) => x.classList.toggle("is-active", x.dataset.consPreset === q.toLowerCase()));
       runConsumidorSearch(q);
+    });
+    $("#cons-estab-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      runConsumidorEstablecimientos(($("#cons-estab-input")?.value || "").trim());
     });
     $$("[data-cons-preset]").forEach((b) => b.addEventListener("click", () => {
       const q = b.dataset.consPreset || "";

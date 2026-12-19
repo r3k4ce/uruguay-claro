@@ -20,7 +20,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css?v=8.6" />
+    <link rel="stylesheet" href="/static/styles.css?v=8.7" />
     <script>
       try {
         if (localStorage.getItem("uc_theme") === "dark") {
@@ -1564,13 +1564,26 @@
                 <div class="parl-list" id="cons-noticias-list">
                   <div class="skeleton skeleton-card"></div>
                 </div>
-                <div class="calc-footer-row" style="margin-top:8px;">
-                  <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;">
-                    <a href="https://www.precios.uy/" target="_blank" rel="noopener noreferrer">precios.uy ↗</a>
-                    <a href="https://www.gub.uy/ministerio-economia-finanzas/defensa-consumidor" target="_blank" rel="noopener noreferrer">Defensa del Consumidor ↗</a>
-                    <a href="https://www.impo.com.uy/bases/leyes/17250-2000" target="_blank" rel="noopener noreferrer">Ley 17.250 ↗</a>
-                  </div>
+                <p class="surface-muted" style="margin:10px 0 0;font-size:12.5px;">
+                  El archivo completo de precios diarios 2026 pesa más de 1,5 GB; acá podés consultar el catálogo de productos, los comercios adheridos y leer las comunicaciones del MEF sin salir de la app.
+                </p>
+              </div>
+            </div>
+
+            <div class="surface-card parl-panel" style="margin-top:14px;">
+              <div class="surface-top-row">
+                <div>
+                  <h2 class="surface-title">Comercios adheridos (SIPC 2026)</h2>
+                  <p class="surface-muted">Buscá supermercados y locales relevados por nombre, cadena, dirección o departamento.</p>
                 </div>
+                <span class="mono-pill" id="cons-estab-meta">930 comercios</span>
+              </div>
+              <form class="inline-bar" id="cons-estab-form">
+                <input type="search" id="cons-estab-input" class="input-modern" placeholder="Ej.: Montevideo, Canelones, Disco, Tienda Inglesa, Maldonado…" />
+                <button type="submit" class="btn-primary-modern">Buscar locales</button>
+              </form>
+              <div id="cons-estab-box" style="margin-top:10px;">
+                <p class="surface-muted" style="margin:0;">Tocá «Buscar locales» o filtrá por ciudad/cadena para ver el listado acá mismo.</p>
               </div>
             </div>
           </div>
@@ -2067,6 +2080,6 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="/static/app.js?v=8.6"></script>
+    <script src="/static/app.js?v=8.7"></script>
   </body>
 </html>
