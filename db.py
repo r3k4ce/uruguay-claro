@@ -9,6 +9,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from env_loader import load_dotenv
+
+load_dotenv()
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 DB_PATH = Path(os.environ.get("URUGUAY_CLARO_DB", str(DATA_DIR / "uruguay_claro.db")))
@@ -581,11 +585,292 @@ def init_db(conn: sqlite3.Connection) -> None:
             duration_ms INTEGER DEFAULT 0,
             detail TEXT DEFAULT ''
         );
+
+        -- ====================================================================
+        -- Hub determinista (Fase 1): Capa 2 (entidades) + Capa 3 (hechos)
+        -- ====================================================================
+
+        CREATE TABLE IF NOT EXISTS entities (
+            entity_id TEXT PRIMARY KEY,
+            entity_type TEXT NOT NULL CHECK(entity_type IN ('organismo', 'ue', 'proveedor', 'persona')),
+            slug TEXT UNIQUE NOT NULL,
+            canonical_name TEXT NOT NULL,
+            short_name TEXT DEFAULT '',
+            canonical_key TEXT UNIQUE NOT NULL,
+            parent_entity_id TEXT REFERENCES entities(entity_id),
+            subtitle TEXT DEFAULT '',
+            metadata_json TEXT DEFAULT '{}',
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_entities_type_name ON entities(entity_type, canonical_name);
+        CREATE INDEX IF NOT EXISTS idx_entities_parent ON entities(parent_entity_id);
+
+        CREATE TABLE IF NOT EXISTS entity_aliases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE,
+            alias_raw TEXT NOT NULL,
+            alias_norm TEXT NOT NULL,
+            source TEXT NOT NULL,
+            match_rule TEXT NOT NULL,
+            UNIQUE(entity_id, alias_norm, source)
+        );
+        CREATE INDEX IF NOT EXISTS idx_entity_aliases_norm ON entity_aliases(alias_norm);
+
+        CREATE TABLE IF NOT EXISTS entity_source_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE,
+            source_table TEXT NOT NULL,
+            source_row_id TEXT NOT NULL,
+            role TEXT NOT NULL,
+            confidence TEXT NOT NULL CHECK(confidence IN ('exact_key', 'verified_rule', 'curated_manual')),
+            match_reason TEXT DEFAULT '',
+            source_url TEXT DEFAULT '',
+            source_updated_at TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_esl_entity_table ON entity_source_links(entity_id, source_table);
+        CREATE INDEX IF NOT EXISTS idx_esl_table_row ON entity_source_links(source_table, source_row_id);
+
+        CREATE TABLE IF NOT EXISTS entity_match_review (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_table TEXT NOT NULL,
+            source_row_id TEXT NOT NULL,
+            raw_label TEXT NOT NULL,
+            candidate_entity_ids TEXT DEFAULT '[]',
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_emr_source ON entity_match_review(source_table);
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS entity_search_fts USING fts5(
+            entity_id UNINDEXED,
+            entity_type UNINDEXED,
+            canonical_name,
+            short_name,
+            aliases,
+            canonical_key,
+            subtitle,
+            content='',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+
+        CREATE TABLE IF NOT EXISTS compras_adjudicaciones (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ocid TEXT NOT NULL,
+            award_idx INTEGER DEFAULT 0,
+            anio INTEGER,
+            fecha TEXT,
+            buyer_id_raw TEXT DEFAULT '',
+            organismo_raw TEXT DEFAULT '',
+            uc_raw TEXT DEFAULT '',
+            organismo_entity_id TEXT,
+            ue_entity_id TEXT,
+            tipo_compra TEXT,
+            metodo TEXT,
+            estado TEXT,
+            titulo TEXT,
+            proveedor_nombre_raw TEXT DEFAULT '',
+            proveedor_id_raw TEXT DEFAULT '',
+            proveedor_id_tipo TEXT DEFAULT '',
+            proveedor_id_masked TEXT DEFAULT '',
+            proveedor_ci_hash TEXT DEFAULT '',
+            proveedor_entity_id TEXT,
+            moneda TEXT,
+            monto REAL DEFAULT 0,
+            monto_source TEXT DEFAULT '',
+            is_amount_anomaly INTEGER DEFAULT 0,
+            anomaly_reason TEXT DEFAULT '',
+            url_oficial TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_cadj_org_cur ON compras_adjudicaciones(organismo_entity_id, moneda, is_amount_anomaly);
+        CREATE INDEX IF NOT EXISTS idx_cadj_ue_cur ON compras_adjudicaciones(ue_entity_id, moneda, is_amount_anomaly);
+        CREATE INDEX IF NOT EXISTS idx_cadj_prov_cur ON compras_adjudicaciones(proveedor_entity_id, moneda, is_amount_anomaly);
+        CREATE INDEX IF NOT EXISTS idx_cadj_ocid ON compras_adjudicaciones(ocid);
+        CREATE INDEX IF NOT EXISTS idx_cadj_fecha ON compras_adjudicaciones(fecha DESC);
+        CREATE INDEX IF NOT EXISTS idx_cadj_prov_id ON compras_adjudicaciones(proveedor_id_raw);
+
+        CREATE TABLE IF NOT EXISTS rupe_proveedores (
+            id_raw TEXT PRIMARY KEY,
+            id_tipo TEXT NOT NULL,
+            rut_12 TEXT DEFAULT '',
+            id_masked TEXT DEFAULT '',
+            ci_hash TEXT DEFAULT '',
+            denominacion TEXT NOT NULL,
+            pais TEXT DEFAULT '',
+            domicilio TEXT DEFAULT '',
+            localidad TEXT DEFAULT '',
+            departamento TEXT DEFAULT '',
+            estado TEXT DEFAULT '',
+            corte_periodo TEXT DEFAULT '',
+            url_fuente TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_rupe_rut12 ON rupe_proveedores(rut_12);
+        CREATE INDEX IF NOT EXISTS idx_rupe_depto ON rupe_proveedores(departamento, estado);
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS rupe_fts USING fts5(
+            id_raw UNINDEXED,
+            rut_12,
+            denominacion,
+            departamento,
+            estado,
+            content='',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+
+        CREATE TABLE IF NOT EXISTS uaip_reservas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ckan_id TEXT UNIQUE,
+            anio_informe TEXT,
+            mes_informe TEXT,
+            inciso_raw TEXT,
+            organismo_raw TEXT,
+            nombre_corto TEXT,
+            grupo_organismos TEXT,
+            organismo_entity_id TEXT,
+            reserva TEXT,
+            contenido_tematico TEXT,
+            resolucion TEXT,
+            fecha_resolucion TEXT,
+            comentarios TEXT,
+            url_fuente TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_uaip_org_ent ON uaip_reservas(organismo_entity_id);
+
+        CREATE TABLE IF NOT EXISTS pedido_autores (
+            pedido_id INTEGER NOT NULL,
+            autor_raw TEXT NOT NULL,
+            persona_entity_id TEXT,
+            confidence TEXT DEFAULT '',
+            PRIMARY KEY (pedido_id, autor_raw)
+        );
+        CREATE INDEX IF NOT EXISTS idx_ped_aut_persona ON pedido_autores(persona_entity_id);
+
+        -- ====================================================================
+        -- Hub determinista (Fase 2): Senado, Asistencias, Proyectos, JUTEP PDF cache
+        -- ====================================================================
+
+        CREATE TABLE IF NOT EXISTS parlamento_senadores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cuerpo TEXT DEFAULT 'Cámara de Senadores',
+            cargo TEXT DEFAULT '',
+            nombre TEXT NOT NULL,
+            lema TEXT DEFAULT '',
+            sustituciones TEXT DEFAULT '',
+            url_fuente TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS parlamento_asistencias (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            camara TEXT NOT NULL,
+            legislatura TEXT DEFAULT '50',
+            nombre TEXT NOT NULL,
+            citaciones INTEGER DEFAULT 0,
+            asistencias INTEGER DEFAULT 0,
+            porcentaje_asistencias REAL DEFAULT 0,
+            faltas_con_aviso INTEGER DEFAULT 0,
+            porcentaje_faltas_aviso REAL DEFAULT 0,
+            faltas_sin_aviso INTEGER DEFAULT 0,
+            porcentaje_faltas_sin_aviso REAL DEFAULT 0,
+            no_citado_licencia INTEGER DEFAULT 0,
+            pasajes_presidente INTEGER DEFAULT 0,
+            persona_entity_id TEXT,
+            match_confidence TEXT DEFAULT '',
+            url_fuente TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_parl_asist_persona ON parlamento_asistencias(persona_entity_id);
+        CREATE INDEX IF NOT EXISTS idx_parl_asist_camara ON parlamento_asistencias(camara);
+
+        CREATE TABLE IF NOT EXISTS parlamento_proyectos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fecha TEXT DEFAULT '',
+            asunto TEXT UNIQUE,
+            carpetas TEXT DEFAULT '',
+            titulo TEXT NOT NULL,
+            url_ficha TEXT DEFAULT '',
+            url_fuente TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_parl_proy_fecha ON parlamento_proyectos(fecha DESC);
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS parlamento_proyectos_fts USING fts5(
+            asunto UNINDEXED,
+            carpetas,
+            titulo,
+            content='',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+
+        CREATE TABLE IF NOT EXISTS jutep_pdf_meta (
+            url_pdf TEXT PRIMARY KEY,
+            paginas INTEGER DEFAULT 0,
+            metodo_extraccion TEXT DEFAULT '',
+            apellidos_pdf TEXT DEFAULT '',
+            nombres_pdf TEXT DEFAULT '',
+            tipo_declaracion_pdf TEXT DEFAULT '',
+            fecha_valor TEXT DEFAULT '',
+            error_detalle TEXT DEFAULT '',
+            checked_at TEXT DEFAULT ''
+        );
+
+        -- ====================================================================
+        -- Hub determinista (Fase 3): FX oficial BCU + Presupuesto ejecutado RC2025
+        -- ====================================================================
+
+        CREATE TABLE IF NOT EXISTS fx_oficial_bcu (
+            fecha TEXT NOT NULL,
+            moneda TEXT NOT NULL,
+            compra_uyu REAL DEFAULT 0,
+            venta_uyu REAL DEFAULT 0,
+            valor_uyu REAL NOT NULL,
+            fuente TEXT DEFAULT 'BCU',
+            PRIMARY KEY (fecha, moneda)
+        );
+        CREATE INDEX IF NOT EXISTS idx_fx_moneda_fecha ON fx_oficial_bcu(moneda, fecha DESC);
+
+        CREATE TABLE IF NOT EXISTS presupuesto_ejecucion (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            anio INTEGER NOT NULL,
+            inciso_cod TEXT NOT NULL,
+            inst_desc TEXT DEFAULT '',
+            clasificacion TEXT DEFAULT '',
+            ue_cod TEXT NOT NULL,
+            ue_desc TEXT DEFAULT '',
+            programa_cod TEXT DEFAULT '',
+            prog_desc TEXT DEFAULT '',
+            tipo_gasto TEXT DEFAULT '',
+            credito_apertura REAL DEFAULT 0,
+            modif_apertura REAL DEFAULT 0,
+            credito REAL DEFAULT 0,
+            obligado REAL DEFAULT 0,
+            credito_anterior REAL DEFAULT 0,
+            obligado_anterior REAL DEFAULT 0,
+            organismo_entity_id TEXT,
+            ue_entity_id TEXT,
+            url_fuente TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_pejec_org_anio ON presupuesto_ejecucion(organismo_entity_id, anio);
+        CREATE INDEX IF NOT EXISTS idx_pejec_ue_anio ON presupuesto_ejecucion(ue_entity_id, anio);
+        CREATE INDEX IF NOT EXISTS idx_pejec_inc_ue ON presupuesto_ejecucion(inciso_cod, ue_cod);
+
+        CREATE INDEX IF NOT EXISTS idx_cadj_anio ON compras_adjudicaciones(anio);
+        CREATE INDEX IF NOT EXISTS idx_cadj_org_anio ON compras_adjudicaciones(organismo_entity_id, anio, moneda, is_amount_anomaly);
+        CREATE INDEX IF NOT EXISTS idx_cadj_prov_anio ON compras_adjudicaciones(proveedor_entity_id, anio, moneda, is_amount_anomaly);
         """
     )
     for ddl in (
         "ALTER TABLE normas ADD COLUMN referencias_norma TEXT DEFAULT '';",
         "ALTER TABLE articulos ADD COLUMN notas_articulo TEXT DEFAULT '';",
+        "ALTER TABLE jutep_declaraciones ADD COLUMN organismo_entity_id TEXT;",
+        "ALTER TABLE jutep_declaraciones ADD COLUMN persona_entity_id TEXT;",
+        "ALTER TABLE jutep_declaraciones ADD COLUMN match_confidence TEXT DEFAULT '';",
+        "ALTER TABLE jutep_declaraciones ADD COLUMN apellidos_pdf TEXT DEFAULT '';",
+        "ALTER TABLE jutep_declaraciones ADD COLUMN nombres_pdf TEXT DEFAULT '';",
+        "ALTER TABLE jutep_declaraciones ADD COLUMN metodo_extraccion TEXT DEFAULT '';",
+        "ALTER TABLE jutep_omisos ADD COLUMN ci_masked TEXT DEFAULT '';",
+        "ALTER TABLE jutep_omisos ADD COLUMN ci_hash TEXT DEFAULT '';",
+        "ALTER TABLE jutep_omisos ADD COLUMN apellido TEXT DEFAULT '';",
+        "ALTER TABLE jutep_omisos ADD COLUMN fecha_omision TEXT DEFAULT '';",
+        "ALTER TABLE compras_adjudicaciones ADD COLUMN monto_uyu_bcu REAL;",
+        "ALTER TABLE compras_adjudicaciones ADD COLUMN fx_fecha TEXT DEFAULT '';",
+        "ALTER TABLE compras_adjudicaciones ADD COLUMN fx_valor REAL;",
     ):
         try:
             conn.execute(ddl)
@@ -1967,6 +2252,200 @@ def rebuild_jutep_fts(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def rebuild_proyectos_fts(conn: sqlite3.Connection) -> None:
+    conn.execute("DROP TABLE IF EXISTS parlamento_proyectos_fts;")
+    conn.execute(
+        """
+        CREATE VIRTUAL TABLE parlamento_proyectos_fts USING fts5(
+            asunto UNINDEXED,
+            carpetas,
+            titulo,
+            content='',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        """
+    )
+    conn.execute(
+        """
+        INSERT INTO parlamento_proyectos_fts(rowid, asunto, carpetas, titulo)
+        SELECT id, COALESCE(asunto, ''), COALESCE(carpetas, ''), COALESCE(titulo, '')
+        FROM parlamento_proyectos
+        """
+    )
+    conn.commit()
+
+
+def rebuild_entity_search_fts(conn: sqlite3.Connection) -> None:
+    """Rebuild entity_search_fts from entities + concatenated entity_aliases."""
+    conn.execute("DROP TABLE IF EXISTS entity_search_fts;")
+    conn.execute(
+        """
+        CREATE VIRTUAL TABLE entity_search_fts USING fts5(
+            entity_id UNINDEXED,
+            entity_type UNINDEXED,
+            canonical_name,
+            short_name,
+            aliases,
+            canonical_key,
+            subtitle,
+            content='',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        """
+    )
+    conn.execute(
+        """
+        INSERT INTO entity_search_fts(
+            rowid, entity_id, entity_type, canonical_name, short_name, aliases, canonical_key, subtitle
+        )
+        SELECT
+            e.rowid,
+            e.entity_id,
+            e.entity_type,
+            COALESCE(e.canonical_name, ''),
+            COALESCE(e.short_name, ''),
+            COALESCE((
+                SELECT GROUP_CONCAT(a.alias_raw, ' ')
+                FROM entity_aliases a
+                WHERE a.entity_id = e.entity_id
+            ), ''),
+            COALESCE(e.canonical_key, ''),
+            COALESCE(e.subtitle, '')
+        FROM entities e
+        """
+    )
+    conn.commit()
+
+
+def rebuild_rupe_fts(conn: sqlite3.Connection) -> None:
+    """Rebuild rupe_fts excluding any C.I. identifier for privacy."""
+    conn.execute("DROP TABLE IF EXISTS rupe_fts;")
+    conn.execute(
+        """
+        CREATE VIRTUAL TABLE rupe_fts USING fts5(
+            id_raw UNINDEXED,
+            rut_12,
+            denominacion,
+            departamento,
+            estado,
+            content='',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        """
+    )
+    conn.execute(
+        """
+        INSERT INTO rupe_fts(rowid, id_raw, rut_12, denominacion, departamento, estado)
+        SELECT
+            rowid,
+            id_raw,
+            COALESCE(rut_12, ''),
+            COALESCE(denominacion, ''),
+            COALESCE(departamento, ''),
+            COALESCE(estado, '')
+        FROM rupe_proveedores
+        """
+    )
+    conn.commit()
+
+
+def _mask_provider_rut_field(raw_val: Any) -> str:
+    s = str(raw_val or "").strip()
+    if not s:
+        return ""
+    from entity_ids import classify_provider_id
+
+    info = classify_provider_id(s)
+    if info["id_tipo"] == "CI_UY":
+        return info["id_masked"]
+    return s
+
+
+def scrub_legacy_ci(conn: sqlite3.Connection) -> int:
+    """Mask any plaintext Uruguayan C.I. stored in legacy compras_estatales and jutep_omisos."""
+    from entity_ids import classify_provider_id, hash_ci, mask_ci
+
+    total_scrubbed = 0
+    rows = conn.execute(
+        """
+        SELECT id, rut_proveedor
+        FROM compras_estatales
+        WHERE rut_proveedor IS NOT NULL
+          AND TRIM(rut_proveedor) != ''
+          AND rut_proveedor NOT LIKE '***%'
+          AND (
+              UPPER(rut_proveedor) LIKE 'C%'
+              OR (LENGTH(TRIM(rut_proveedor)) IN (7, 8) AND TRIM(rut_proveedor) GLOB '[0-9]*')
+          )
+        """
+    ).fetchall()
+    updates: list[tuple[str, int]] = []
+    for r in rows:
+        info = classify_provider_id(r["rut_proveedor"])
+        if info["id_tipo"] == "CI_UY":
+            updates.append((info["id_masked"], int(r["id"])))
+    if updates:
+        conn.executemany(
+            "UPDATE compras_estatales SET rut_proveedor = ? WHERE id = ?",
+            updates,
+        )
+        conn.commit()
+        rebuild_compras_fts(conn)
+        total_scrubbed += len(updates)
+
+    # Scrub legacy shifted/raw C.I. rows in jutep_omisos
+    try:
+        om_rows = conn.execute(
+            """
+            SELECT id, nombre, organismo_o_partido, cargo_o_departamento, anio, detalle, ci_masked, ci_hash
+            FROM jutep_omisos
+            WHERE (nombre GLOB '[0-9]*' AND LENGTH(TRIM(nombre)) BETWEEN 6 AND 8)
+               OR detalle LIKE '%Nro DOCUMENTO:%'
+            """
+        ).fetchall()
+    except sqlite3.OperationalError:
+        om_rows = []
+    om_updates: list[tuple[str, str, str, str, str, int]] = []
+    for r in om_rows:
+        raw_nom = str(r["nombre"] or "").strip()
+        raw_dig = str(r["organismo_o_partido"] or "").strip()
+        raw_det = str(r["detalle"] or "")
+        ci_full = ""
+        m_doc = re.search(r"Nro\s+DOCUMENTO:\s*(\d{6,8})", raw_det, re.IGNORECASE)
+        if m_doc:
+            m_dg = re.search(r"DIGITO:\s*(\d)", raw_det, re.IGNORECASE)
+            ci_full = m_doc.group(1) + (m_dg.group(1) if m_dg else "")
+        elif raw_nom.isdigit() and 6 <= len(raw_nom) <= 8:
+            ci_full = raw_nom + (raw_dig if len(raw_dig) == 1 and raw_dig.isdigit() else "")
+        if not ci_full:
+            continue
+        masked = mask_ci(ci_full)
+        chash = hash_ci(ci_full)
+        new_nom = str(r["cargo_o_departamento"] or "").strip() if raw_nom.isdigit() else raw_nom
+        new_org = "" if (len(raw_dig) == 1 and raw_dig.isdigit()) else raw_dig
+        new_det = re.sub(
+            r"Nro\s+DOCUMENTO:\s*\d{6,8}(?:\s*[·•,;-]\s*DIGITO:\s*\d)?",
+            f"C.I.: {masked}",
+            raw_det,
+            flags=re.IGNORECASE,
+        )
+        new_det = re.sub(r"\b\d{7,8}\b", masked, new_det)
+        om_updates.append((new_nom[:180], new_org[:180], new_det[:300], masked, chash, int(r["id"])))
+    if om_updates:
+        conn.executemany(
+            """
+            UPDATE jutep_omisos
+            SET nombre = ?, organismo_o_partido = ?, detalle = ?, ci_masked = ?, ci_hash = ?
+            WHERE id = ?
+            """,
+            om_updates,
+        )
+        conn.commit()
+        total_scrubbed += len(om_updates)
+
+    return total_scrubbed
+
+
 def get_sync_metadata(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Return all sync_metadata rows safely (returns [] if table does not exist yet)."""
     try:
@@ -2015,6 +2494,21 @@ def query_compras_estatales(
     estado_clean = (estado or "").strip().lower()
     grp = (agrupar_por or "").strip().lower()
     source_url = "https://data.open-contracting.org/es/publication/43"
+
+    from entity_ids import is_ci_query
+
+    if is_ci_query(q_clean) or is_ci_query(prov_clean):
+        return {
+            "anio": int(anio) if anio else 2026,
+            "fecha_desde": "",
+            "fecha_mas_reciente": "",
+            "total_coincidentes": 0,
+            "totales_por_moneda": {},
+            "items": [],
+            "blocked_privacy": True,
+            "aviso": "Por protección de datos personales (Ley 18.331) no se permiten búsquedas por Cédula de Identidad.",
+            "url_fuente": source_url,
+        }
 
     bounds_row = conn.execute(
         "SELECT MIN(fecha) AS f_min, MAX(fecha) AS f_max, MAX(anio) AS a_max FROM compras_estatales"
@@ -2176,13 +2670,18 @@ def query_compras_estatales(
         """,
         params + [lim],
     ).fetchall()
+    items_out = []
+    for r in rows:
+        d = dict(r)
+        d["rut_proveedor"] = _mask_provider_rut_field(d.get("rut_proveedor"))
+        items_out.append(d)
     return {
         "anio": anio_out,
         "fecha_desde": fecha_desde,
         "fecha_mas_reciente": fecha_mas_reciente,
         "total_coincidentes": total_coincidentes,
         "totales_por_moneda": totales_por_moneda,
-        "items": [dict(r) for r in rows],
+        "items": items_out,
         "nota_monedas": (
             f"Compras oficiales de ARCE {anio_out} (datos hasta {fecha_mas_reciente}). "
             "Cada compra muestra su moneda, monto y estado originales."
@@ -2223,9 +2722,14 @@ def get_recent_compras(conn: sqlite3.Connection, limit: int = 10) -> dict[str, A
             """,
             (lim,),
         ).fetchall()
+    items_out = []
+    for r in rows:
+        d = dict(r)
+        d["rut_proveedor"] = _mask_provider_rut_field(d.get("rut_proveedor"))
+        items_out.append(d)
     return {
         "fecha_max": fecha_max,
-        "items": [dict(r) for r in rows],
+        "items": items_out,
     }
 
 
@@ -2398,10 +2902,23 @@ def search_jutep(
     limit: int = 12,
 ) -> dict[str, Any]:
     """Search JUTEP sworn asset declarations (with PDF URLs) and non-compliant officials/candidates."""
+    from entity_ids import is_ci_query
+
     lim = max(1, min(int(limit or 12), 25))
     q_clean = (query or "").strip()
     org_clean = (organismo or "").strip()
     t_norm = (tipo or "todos").strip().lower()
+
+    if q_clean and is_ci_query(q_clean):
+        return {
+            "blocked_privacy": True,
+            "aviso": "Por protección de datos personales (Ley 18.331) no se permiten búsquedas por Cédula de Identidad.",
+            "total_declaraciones_indice": 0,
+            "total_omisos_indice": 0,
+            "declaraciones": [],
+            "omisos": [],
+            "url_fuente": "https://www.gub.uy/junta-transparencia-etica-publica/politicas-y-gestion/publicacion-declaraciones-juradas-bienes-ingresos",
+        }
 
     declaraciones: list[dict[str, Any]] = []
     omisos: list[dict[str, Any]] = []
@@ -2527,7 +3044,7 @@ def search_jutep(
         om_where = f"WHERE {' AND '.join(om_clauses)}" if om_clauses else ""
         om_rows = conn.execute(
             f"""
-            SELECT tipo_lista, nombre, organismo_o_partido, cargo_o_departamento, anio, detalle, url_fuente
+            SELECT tipo_lista, nombre, apellido, organismo_o_partido, cargo_o_departamento, anio, fecha_omision, detalle, ci_masked, url_fuente
             FROM jutep_omisos
             {om_where}
             ORDER BY id ASC

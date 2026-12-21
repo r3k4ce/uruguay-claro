@@ -8,6 +8,7 @@ Downloads and indexes:
 
 from __future__ import annotations
 
+import bisect
 import concurrent.futures
 import csv
 import gzip
@@ -24,6 +25,10 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from env_loader import load_dotenv
+
+load_dotenv()
+
 from db import (
     clean_html,
     get_conn,
@@ -34,6 +39,8 @@ from db import (
     rebuild_compras_fts,
     rebuild_datasets_fts,
     rebuild_jutep_fts,
+    rebuild_proyectos_fts,
+    rebuild_rupe_fts,
     rebuild_pedidos_fts,
     rebuild_tramites_fts,
 )
@@ -44,6 +51,10 @@ TRAMITES_CSV_URL = (
 )
 
 USER_AGENT = "Mozilla/5.0 (compatible; UruguayClaro/3.0; +civic-open-data)"
+_BROWSER_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
 
 CURATED_IMPO_NORMS: list[tuple[str, str, str, str]] = [
     ("constitucion", "1967", "1967", "Constitución de la República"),
@@ -94,10 +105,14 @@ PARLAMENTO_CSVS = {
     "remun_senado": "https://catalogodatos.gub.uy/dataset/b3c8e0f4-288a-448f-96d8-5a230b0f069c/resource/055ed2a2-55b5-446f-8be5-93b90a2e71c7/download/remuneraciones.csv",
     "remun_diputados": "https://documentos.diputados.gub.uy/docs/DAremuneraciones.csv",
     "nomina_diputados": "https://documentos.diputados.gub.uy/docs/DAdiputadosNomina2.csv",
+    "nomina_senadores": "https://parlamento.gub.uy/camarasycomisiones/senadores/plenario/integracion/csv",
     "pedidos_diputados": "https://documentos.diputados.gub.uy/docs/DApedidosInformes.csv",
     "diario_diputados": "https://documentos.diputados.gub.uy/docs/DAdiarioSesiones.csv",
     "comisiones_senado": "https://parlamento.gub.uy/camarasycomisiones/comisiones/general/csv?Cms_Cpo_Codigo=S",
     "comisiones_diputados": "https://parlamento.gub.uy/camarasycomisiones/comisiones/general/csv?Cms_Cpo_Codigo=D",
+    "asistencias_diputados": "https://parlamento.gub.uy/camarasycomisiones/representantes/transparencia/datos-abiertos/asistencia-a-sesiones/csv?Fecha_desde=2025-02-15&Fecha_hasta=2030-02-14&page&_format=csv",
+    "asistencias_senadores": "https://parlamento.gub.uy/camarasycomisiones/senadores/transparencia/datos-abiertos/asistencia-a-sesiones/csv?Fecha_desde=2025-02-15&Fecha_hasta=2030-02-14&page&_format=csv",
+    "proyectos_l50": "https://parlamento.gub.uy/camarasycomisiones/senadores/transparencia/datos-abiertos/asuntos-entrados/csv?Cpo_Codigo=All&Fechadesde=2025-02-15&Fechahasta=2030-02-14&page&_format=csv",
 }
 
 CKAN_TRANSPARENCIA_URL = (
@@ -106,10 +121,108 @@ CKAN_TRANSPARENCIA_URL = (
 )
 
 
-def _http_get_bytes(url: str, timeout: int = 25) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+def _http_get_bytes(url: str, timeout: int = 25, browser_ua: bool = False, max_bytes: int = 0) -> bytes:
+    headers = {"User-Agent": _BROWSER_UA if browser_ua else USER_AGENT}
+    if browser_ua:
+        headers["Accept"] = "text/csv,application/xhtml+xml,application/pdf,*/*;q=0.9"
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+        return resp.read(max_bytes) if max_bytes > 0 else resp.read()
+
+
+def _clean_float(val: Any) -> float:
+    s = str(val or "").strip().replace("%", "").replace(" ", "")
+    if not s:
+        return 0.0
+    if "," in s and "." not in s:
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def parse_parlamento_senadores_csv(text: str, url_fuente: str) -> list[tuple[str, str, str, str, str, str]]:
+    """Parse Cámara de Senadores integration CSV into DB insert tuples."""
+    rows: list[tuple[str, str, str, str, str, str]] = []
+    reader = csv.DictReader(io.StringIO(text), delimiter=",")
+    for rr in reader:
+        cleaned = {re.sub(r"\s+", " ", (k or "").strip()): (v or "").strip() for k, v in rr.items() if k}
+        nombre = (
+            cleaned.get("Apellido, Nombre")
+            or cleaned.get("APELLIDO, NOMBRE")
+            or cleaned.get("Nombre")
+            or ""
+        ).strip()
+        if not nombre or nombre in (",", "-"):
+            continue
+        rows.append(
+            (
+                (cleaned.get("Cuerpo") or "Cámara de Senadores").strip(),
+                (cleaned.get("Cargo") or "").strip(),
+                nombre[:180],
+                (cleaned.get("Lema") or "").strip()[:120],
+                (cleaned.get("Sustituciones") or "").strip()[:400],
+                url_fuente,
+            )
+        )
+    return rows
+
+
+def parse_parlamento_asistencias_csv(
+    text: str, camara: str, legislatura: str, url_fuente: str
+) -> list[tuple[Any, ...]]:
+    """Parse Parlamento attendance CSV (stripping trailing tabs in headers & skipping blank ',' rows)."""
+    rows: list[tuple[Any, ...]] = []
+    reader = csv.DictReader(io.StringIO(text), delimiter=",")
+    for rr in reader:
+        r: dict[str, str] = {}
+        for k, v in rr.items():
+            if not k:
+                continue
+            kn = re.sub(r"\s+", " ", k.replace("\t", " ").strip()).upper()
+            kn = re.sub(r"[^A-Z0-9/]", "", kn)
+            r[kn] = (v or "").strip()
+        nombre = r.get("NOMBRE", "").strip()
+        if not nombre or nombre.replace(",", "").strip() == "":
+            continue
+        rows.append(
+            (
+                camara,
+                legislatura,
+                nombre[:180],
+                _clean_int(r.get("CITACIONES")),
+                _clean_int(r.get("ASISTENCIAS")),
+                round(_clean_float(r.get("PORCENTAJEDEASISTENCIAS")), 2),
+                _clean_int(r.get("FALTASC/AVISO") or r.get("FALTASCONAVISO")),
+                round(_clean_float(r.get("PORCENTAJEDEFALTAS")), 2),
+                _clean_int(r.get("CANTIDADDEFALTASSINAVISO") or r.get("FALTASSINAVISO")),
+                round(_clean_float(r.get("PORCENTAJEDEFALTASS/AVISO")), 2),
+                _clean_int(r.get("NOCITADOPORLICENCIA")),
+                _clean_int(r.get("PASAJESAPRESIDENTEDELAREPÚBLICA") or r.get("PASAJESAPRESIDENTEDELAREPUBLICA")),
+                url_fuente,
+            )
+        )
+    return rows
+
+
+def parse_parlamento_proyectos_csv(text: str, url_fuente: str) -> list[tuple[str, str, str, str, str, str]]:
+    """Parse Parlamento asuntos entrados / proyectos de ley CSV."""
+    rows: list[tuple[str, str, str, str, str, str]] = []
+    reader = csv.DictReader(io.StringIO(text), delimiter=",")
+    seen: set[str] = set()
+    for rr in reader:
+        r = _norm_key(rr)
+        asunto = (r.get("ASUNTO") or "").strip()
+        titulo = (r.get("TITULO") or r.get("TÍTULO") or "").strip()
+        if not asunto or not titulo or asunto in seen:
+            continue
+        seen.add(asunto)
+        fecha = (r.get("FECHA") or "").strip().replace("/", "-")[:20]
+        carpetas = re.sub(r"\s+", " ", (r.get("CARPETAS") or "").strip())[:240]
+        url_ficha = f"https://parlamento.gub.uy/documentosyleyes/ficha-asunto/{urllib.parse.quote(asunto)}"
+        rows.append((fecha, asunto, carpetas, titulo[:500], url_ficha, url_fuente))
+    return rows
 
 
 def fetch_and_index_impo_norma(
@@ -833,6 +946,81 @@ def ingest_parlamento(conn) -> dict[str, int]:
     except Exception as exc:
         print(f"  [WARN] parlamento_comisiones failed: {exc}", flush=True)
 
+    # 6. Nómina de Senadores (Legislatura 50, incluye Presidenta/Vicepresidenta)
+    try:
+        sen_url = PARLAMENTO_CSVS["nomina_senadores"]
+        raw_sen = _decode_csv_text(_http_get_bytes(sen_url, timeout=30, browser_ua=True))
+        sen_rows = parse_parlamento_senadores_csv(raw_sen, sen_url)
+        if sen_rows:
+            conn.execute("DELETE FROM parlamento_senadores;")
+            conn.executemany(
+                """
+                INSERT INTO parlamento_senadores(cuerpo, cargo, nombre, lema, sustituciones, url_fuente)
+                VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                sen_rows,
+            )
+            conn.commit()
+            counts["parlamento_senadores"] = len(sen_rows)
+            print(f"  [OK] parlamento_senadores: {len(sen_rows)} rows", flush=True)
+        else:
+            print("  [WARN] parlamento_senadores returned 0 rows — keeping previous data", flush=True)
+    except Exception as exc:
+        print(f"  [WARN] parlamento_senadores failed: {exc}", flush=True)
+
+    # 7. Asistencias a sesiones (Diputados + Senadores Leg. 50)
+    try:
+        asist_rows: list[tuple[Any, ...]] = []
+        for key, camara_lbl in (
+            ("asistencias_diputados", "Cámara de Representantes"),
+            ("asistencias_senadores", "Cámara de Senadores"),
+        ):
+            aurl = PARLAMENTO_CSVS[key]
+            raw_a = _decode_csv_text(_http_get_bytes(aurl, timeout=30, browser_ua=True))
+            asist_rows.extend(parse_parlamento_asistencias_csv(raw_a, camara_lbl, "50", aurl))
+        if asist_rows:
+            conn.execute("DELETE FROM parlamento_asistencias;")
+            conn.executemany(
+                """
+                INSERT INTO parlamento_asistencias(
+                    camara, legislatura, nombre, citaciones, asistencias, porcentaje_asistencias,
+                    faltas_con_aviso, porcentaje_faltas_aviso, faltas_sin_aviso, porcentaje_faltas_sin_aviso,
+                    no_citado_licencia, pasajes_presidente, url_fuente
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                asist_rows,
+            )
+            conn.commit()
+            counts["parlamento_asistencias"] = len(asist_rows)
+            print(f"  [OK] parlamento_asistencias: {len(asist_rows)} rows", flush=True)
+        else:
+            print("  [WARN] parlamento_asistencias returned 0 rows — keeping previous data", flush=True)
+    except Exception as exc:
+        print(f"  [WARN] parlamento_asistencias failed: {exc}", flush=True)
+
+    # 8. Asuntos entrados / Proyectos de ley (Leg. 50)
+    try:
+        proy_url = PARLAMENTO_CSVS["proyectos_l50"]
+        raw_pr = _decode_csv_text(_http_get_bytes(proy_url, timeout=45, browser_ua=True))
+        proy_rows = parse_parlamento_proyectos_csv(raw_pr, proy_url)
+        if proy_rows:
+            conn.execute("DELETE FROM parlamento_proyectos;")
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO parlamento_proyectos(fecha, asunto, carpetas, titulo, url_ficha, url_fuente)
+                VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                proy_rows,
+            )
+            conn.commit()
+            rebuild_proyectos_fts(conn)
+            counts["parlamento_proyectos"] = len(proy_rows)
+            print(f"  [OK] parlamento_proyectos: {len(proy_rows)} rows (FTS5 indexed)", flush=True)
+        else:
+            print("  [WARN] parlamento_proyectos returned 0 rows — keeping previous data", flush=True)
+    except Exception as exc:
+        print(f"  [WARN] parlamento_proyectos failed: {exc}", flush=True)
+
     return counts
 
 
@@ -1264,271 +1452,1017 @@ _CURR_NORM: dict[str, str] = {
 }
 
 
-def ingest_compras_estatales(conn, gz_path: str | None = None) -> int:
-    """Ingest ARCE OCDS compiled releases for current year (fallback to prior year on Jan 1)."""
+_RUPE_CKAN_PKG = "arce-registro-unico-de-proveedores-del-estado-rupe-2026"
+_UAIP_RESERVADA_RID = "d2f97ce8-6023-4f2a-92a0-7744a7075e15"
+
+
+def _resolve_arce_award_suppliers(
+    aw: dict[str, Any],
+    party_suppliers: dict[str, str],
+    all_party_suppliers: list[tuple[str, str]],
+) -> list[tuple[str, str]]:
+    """Return list of (raw_id, name) for a single OCDS award."""
+    out: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for sp in aw.get("suppliers") or []:
+        sname = str(sp.get("name") or "").strip()
+        sid = str(sp.get("id") or "").strip()
+        if sname or sid:
+            k = (sid, sname)
+            if k not in seen:
+                seen.add(k)
+                out.append(k)
+    if not out:
+        aw_id = str(aw.get("id") or "").strip()
+        if aw_id and aw_id in party_suppliers:
+            out.append((aw_id, party_suppliers[aw_id]))
+    if not out and len(all_party_suppliers) == 1:
+        out.append(all_party_suppliers[0])
+    if not out:
+        out.append(("", ""))
+    return out
+
+
+def parse_arce_ocds_release(
+    rel: dict[str, Any],
+    active_year: int,
+    vigente_cutoff: str,
+) -> tuple[tuple[Any, ...] | None, list[tuple[Any, ...]]]:
+    """Parse one ARCE OCDS compiled release into (legacy_compras_row, compras_adjudicaciones_rows).
+
+    Normalizes every award per (supplier, currency), captures buyer.id, classifies/masks
+    provider IDs (never storing plaintext C.I.), and quarantines extreme OCDS amount anomalies.
+    """
+    from entity_ids import classify_provider_id, detect_amount_anomaly
+
+    fallback_url = "https://data.open-contracting.org/es/publication/43"
+    year_start = f"{active_year}-01-01"
+    ocid = str(rel.get("ocid") or "").strip()
+    if not ocid:
+        return (None, [])
+
+    buyer = rel.get("buyer") or {}
+    buyer_id_raw = str(buyer.get("id") or "").strip()[:80]
+    org = str(buyer.get("name") or "").strip()[:180]
+    uc = ""
+    uc_id_raw = ""
+    party_suppliers: dict[str, str] = {}
+    all_party_suppliers: list[tuple[str, str]] = []
+    for pt in rel.get("parties") or []:
+        roles = pt.get("roles") or []
+        pname = str(pt.get("name") or "").strip()
+        pid = str(pt.get("id") or "").strip()
+        if "procuringEntity" in roles and not uc:
+            uc = pname[:160]
+            uc_id_raw = pid[:80]
+        if "supplier" in roles and pname:
+            if pid:
+                party_suppliers[pid] = pname
+            all_party_suppliers.append((pid, pname))
+
+    if not buyer_id_raw and uc_id_raw:
+        buyer_id_raw = uc_id_raw
+    if not org:
+        org = uc[:180]
+
+    tender = rel.get("tender") or {}
+    tipo_compra = str(tender.get("procurementMethodDetails") or tender.get("procurementMethod") or "Adjudicación ARCE").strip()[:80]
+    metodo = str(tender.get("procurementMethod") or "").strip()[:40]
+    t_title = str(tender.get("title") or "").strip()
+    t_desc = re.sub(r"\s+", " ", str(tender.get("description") or "")).strip()
+    titulo = f"{t_title} — {t_desc}".strip(" —") if (t_title and t_desc and t_desc not in t_title) else (t_desc or t_title)
+
+    rel_fecha = str(rel.get("date") or "")[:10]
+    awards = rel.get("awards") or []
+
+    m_id = re.search(r"ocds-yfs5dr-i?(\d+)", ocid)
+    default_url = (
+        f"https://www.comprasestatales.gub.uy/consultas/detalle/mostrar-llamado/1/id/{m_id.group(1)}"
+        if m_id
+        else fallback_url
+    )
+
+    adj_rows: list[tuple[Any, ...]] = []
+    if awards:
+        leg_suppliers: list[str] = []
+        leg_ruts: list[str] = []
+        leg_totals_curr: dict[str, float] = {}
+        first_desc = ""
+        best_aw_date = ""
+        doc_url = ""
+
+        for aw_idx, aw in enumerate(awards):
+            aw_date = str(aw.get("date") or "")[:10]
+            if aw_date >= year_start and aw_date > best_aw_date:
+                best_aw_date = aw_date
+            if not doc_url:
+                for doc in aw.get("documents") or []:
+                    du = str(doc.get("url") or "").strip()
+                    if "comprasestatales.gub.uy" in du:
+                        doc_url = du.replace("http://", "https://", 1)
+                        break
+
+            aw_fecha = aw_date if re.match(r"^\d{4}-\d{2}-\d{2}$", aw_date) else (rel_fecha if re.match(r"^\d{4}-\d{2}-\d{2}$", rel_fecha) else year_start)
+            aw_anio = int(aw_fecha[:4])
+            if aw_anio < 2015 or aw_anio > 2030:
+                aw_anio = int(active_year)
+                aw_fecha = f"{active_year}{aw_fecha[4:]}" if len(aw_fecha) == 10 else year_start
+
+            # Per-award item totals by currency
+            aw_items_curr: dict[str, float] = {}
+            for it in aw.get("items") or []:
+                if not first_desc:
+                    c = it.get("classification") or {}
+                    first_desc = re.sub(r"\s+", " ", str(c.get("description") or it.get("description") or "")).strip()
+                try:
+                    qty = float(it.get("quantity") or 0.0)
+                    uv = (it.get("unit") or {}).get("value") or {}
+                    amt = float(uv.get("amount") or 0.0)
+                except (TypeError, ValueError):
+                    continue
+                raw_cur = str(uv.get("currency") or "UYU").strip().upper() or "UYU"
+                cur = _CURR_NORM.get(raw_cur, raw_cur)
+                if amt > 0 and qty > 0:
+                    aw_items_curr[cur] = aw_items_curr.get(cur, 0.0) + (amt * qty)
+                    leg_totals_curr[cur] = leg_totals_curr.get(cur, 0.0) + (amt * qty)
+
+            # Official award.value when present
+            aw_val_obj = aw.get("value") or {}
+            aw_val_amt = 0.0
+            aw_val_cur = ""
+            try:
+                aw_val_amt = float(aw_val_obj.get("amount") or 0.0)
+                raw_vc = str(aw_val_obj.get("currency") or "UYU").strip().upper() or "UYU"
+                aw_val_cur = _CURR_NORM.get(raw_vc, raw_vc)
+            except (TypeError, ValueError):
+                aw_val_amt = 0.0
+
+            if not aw_items_curr and aw_val_amt > 0:
+                leg_totals_curr[aw_val_cur] = leg_totals_curr.get(aw_val_cur, 0.0) + aw_val_amt
+
+            aw_sups = _resolve_arce_award_suppliers(aw, party_suppliers, all_party_suppliers)
+            for sid_raw, sname in aw_sups:
+                if sname and sname not in leg_suppliers:
+                    leg_suppliers.append(sname)
+                id_info = classify_provider_id(sid_raw)
+                disp_id = id_info["id_masked"] if id_info["id_tipo"] == "CI_UY" else (id_info["rut_12"] or id_info["id_clean"])
+                if disp_id and disp_id not in leg_ruts:
+                    leg_ruts.append(disp_id)
+
+            # Build normalized currency entries for this award
+            cur_entries: list[tuple[str, float, str, float | None, float | None]] = []
+            if aw_val_amt > 0 and (not aw_items_curr or (len(aw_items_curr) == 1 and aw_val_cur in aw_items_curr)):
+                items_ref = aw_items_curr.get(aw_val_cur) if aw_items_curr else None
+                cur_entries.append((aw_val_cur, aw_val_amt, "award_value", aw_val_amt, items_ref))
+            elif aw_items_curr:
+                for cur, tot in aw_items_curr.items():
+                    av_ref = aw_val_amt if (aw_val_amt > 0 and aw_val_cur == cur) else None
+                    cur_entries.append((cur, tot, "items_sum", av_ref, tot))
+            else:
+                cur_entries.append(("UYU", 0.0, "none", None, None))
+
+            url_oficial = default_url if m_id else (doc_url or fallback_url)
+            shared_multi = len(aw_sups) > 1
+            for sid_raw, sname in aw_sups:
+                id_info = classify_provider_id(sid_raw)
+                clean_id = id_info["id_masked"] if id_info["id_tipo"] == "CI_UY" else (id_info["rut_12"] or id_info["id_clean"])
+                for cur, amt, m_src, av_ref, it_ref in cur_entries:
+                    if shared_multi:
+                        # Do NOT double-count shared award totals across multiple suppliers in the same award
+                        eff_amt = 0.0
+                        eff_src = "shared_award_unsplit"
+                        flagged, reason = False, ""
+                    else:
+                        eff_amt = round(amt, 2)
+                        eff_src = m_src
+                        flagged, reason = detect_amount_anomaly(tipo_compra, cur, eff_amt, award_value=av_ref, items_sum=it_ref)
+                    adj_rows.append(
+                        (
+                            ocid,
+                            aw_idx,
+                            aw_anio,
+                            aw_fecha,
+                            buyer_id_raw,
+                            org,
+                            uc,
+                            tipo_compra,
+                            metodo,
+                            "adjudicada",
+                            (titulo or first_desc)[:260],
+                            sname[:180],
+                            clean_id[:40],
+                            id_info["id_tipo"],
+                            id_info["id_masked"][:40],
+                            id_info["ci_hash"],
+                            cur,
+                            eff_amt,
+                            eff_src,
+                            1 if flagged else 0,
+                            reason[:240],
+                            url_oficial,
+                        )
+                    )
+
+        fecha = best_aw_date or rel_fecha
+        if not fecha or not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+            fecha = year_start
+        anio = int(fecha[:4])
+        if anio < 2015 or anio > 2030:
+            anio = int(active_year)
+            fecha = f"{active_year}{fecha[4:]}" if len(fecha) == 10 else year_start
+        estado = "adjudicada"
+
+        if leg_totals_curr:
+            moneda, monto = max(
+                leg_totals_curr.items(),
+                key=lambda kv: kv[1] * _FX_TO_UYU_RANK_EST.get(kv[0], 1.0),
+            )
+            monto_uyu_est = monto * _FX_TO_UYU_RANK_EST.get(moneda, 1.0)
+        else:
+            moneda, monto, monto_uyu_est = "UYU", 0.0, 0.0
+
+        prov_str = (
+            f"{leg_suppliers[0]} (y {len(leg_suppliers)-1} más)"
+            if len(leg_suppliers) > 1
+            else (leg_suppliers[0] if leg_suppliers else "")
+        )[:180]
+        rut_str = leg_ruts[0][:40] if leg_ruts else ""
+        if not titulo:
+            titulo = first_desc[:260]
+        url_oficial = default_url if m_id else (doc_url or fallback_url)
+        leg_row = (
+            ocid, anio, fecha, org, uc, tipo_compra, metodo, estado,
+            titulo[:260], prov_str, rut_str,
+            round(monto, 2), moneda, round(monto_uyu_est, 2), url_oficial,
+        )
+        return (leg_row, adj_rows)
+
+    # Active open tender (no awards yet)
+    t_status = str(tender.get("status") or "").strip().lower()
+    if not (rel_fecha >= vigente_cutoff and t_status == "active"):
+        return (None, [])
+    fecha = rel_fecha
+    anio = int(fecha[:4])
+    t_val = tender.get("value") or {}
+    raw_cur = str(t_val.get("currency") or "UYU").strip().upper() or "UYU"
+    moneda = _CURR_NORM.get(raw_cur, raw_cur)
+    leg_row = (
+        ocid, anio, fecha, org, uc, tipo_compra, metodo, "vigente",
+        titulo[:260], "", "", 0.0, moneda, 0.0, default_url,
+    )
+    return (leg_row, [])
+
+
+_RC2025_ZIP_URL = "https://www.gub.uy/ministerio-economia-finanzas/sites/ministerio-economia-finanzas/files/2026-07/Datos%20abiertos%20RC2025.zip"
+_RC2025_SOURCE_PAGE = "https://www.gub.uy/ministerio-economia-finanzas/datos-y-estadisticas/datos/rendicion-cuentas-balance-ejecucion-presupuestal-ejercicio-2025-datos"
+
+
+def ingest_compras_estatales(conn, gz_path: str | None = None, years: tuple[int, ...] | None = None) -> int:
+    """Ingest ARCE OCDS compiled releases into compras_estatales (latest year) and compras_adjudicaciones (multi-year)."""
     uy_now = datetime.now(timezone(timedelta(hours=-3)))
     cur_year = uy_now.year
-    fallback_url = "https://data.open-contracting.org/es/publication/43"
-    active_year = cur_year
-    downloaded_here = False
-    target_path = gz_path or f"/tmp/arce-{cur_year}.jsonl.gz"
+    vigente_cutoff = (uy_now - timedelta(days=90)).strftime("%Y-%m-%d")
+
+    def _stream_gz(path: str, active_year: int, write_legacy: bool, seen_ocids: set[str]) -> tuple[int, int, int, int]:
+        t_ins = 0
+        t_adj = 0
+        n_adj = 0
+        n_vig = 0
+        leg_batch: list[tuple[Any, ...]] = []
+        adj_batch: list[tuple[Any, ...]] = []
+        print(f"  Streaming {os.path.basename(path)} (year={active_year}, legacy={write_legacy})...", flush=True)
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as gz_f:
+            for line in gz_f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rel = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                ocid = str(rel.get("ocid") or "").strip()
+                if not ocid or ocid in seen_ocids:
+                    continue
+                leg_row, adj_rows = parse_arce_ocds_release(rel, active_year=active_year, vigente_cutoff=vigente_cutoff)
+                if leg_row is None:
+                    continue
+                seen_ocids.add(ocid)
+                if write_legacy:
+                    leg_batch.append(leg_row)
+                    if leg_row[7] == "adjudicada":
+                        n_adj += 1
+                    else:
+                        n_vig += 1
+                adj_batch.extend(adj_rows)
+
+                if len(adj_batch) >= 6000 or len(leg_batch) >= 5000:
+                    if leg_batch:
+                        conn.executemany(
+                            """
+                            INSERT OR IGNORE INTO compras_estatales(
+                                ocid, anio, fecha, organismo, unidad_compradora, tipo_compra,
+                                metodo, estado, titulo, proveedor, rut_proveedor,
+                                monto, moneda, monto_uyu_est, url_oficial
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                            """,
+                            leg_batch,
+                        )
+                        t_ins += len(leg_batch)
+                        leg_batch.clear()
+                    if adj_batch:
+                        conn.executemany(
+                            """
+                            INSERT INTO compras_adjudicaciones(
+                                ocid, award_idx, anio, fecha, buyer_id_raw, organismo_raw, uc_raw,
+                                tipo_compra, metodo, estado, titulo,
+                                proveedor_nombre_raw, proveedor_id_raw, proveedor_id_tipo, proveedor_id_masked, proveedor_ci_hash,
+                                moneda, monto, monto_source, is_amount_anomaly, anomaly_reason, url_oficial
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                            """,
+                            adj_batch,
+                        )
+                        t_adj += len(adj_batch)
+                        adj_batch.clear()
+                    conn.commit()
+        if leg_batch:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO compras_estatales(
+                    ocid, anio, fecha, organismo, unidad_compradora, tipo_compra,
+                    metodo, estado, titulo, proveedor, rut_proveedor,
+                    monto, moneda, monto_uyu_est, url_oficial
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                leg_batch,
+            )
+            t_ins += len(leg_batch)
+        if adj_batch:
+            conn.executemany(
+                """
+                INSERT INTO compras_adjudicaciones(
+                    ocid, award_idx, anio, fecha, buyer_id_raw, organismo_raw, uc_raw,
+                    tipo_compra, metodo, estado, titulo,
+                    proveedor_nombre_raw, proveedor_id_raw, proveedor_id_tipo, proveedor_id_masked, proveedor_ci_hash,
+                    moneda, monto, monto_source, is_amount_anomaly, anomaly_reason, url_oficial
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                adj_batch,
+            )
+            t_adj += len(adj_batch)
+        conn.commit()
+        return (t_ins, t_adj, n_adj, n_vig)
 
     if gz_path and os.path.exists(gz_path) and os.path.getsize(gz_path) >= 500_000:
         m_y = re.search(r"(20\d{2})", os.path.basename(gz_path))
-        if m_y:
-            active_year = int(m_y.group(1))
-        print(f"==> Using existing {target_path} ({os.path.getsize(target_path)/1024/1024:.2f} MB)...", flush=True)
-    else:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        last_err: Exception | None = None
-        found = False
-        for yr in (cur_year, cur_year - 1):
-            url_gz = f"https://data.open-contracting.org/en/publication/43/download?name={yr}.jsonl.gz"
-            cand_path = gz_path or f"/tmp/arce-{yr}.jsonl.gz"
-            print(f"==> Downloading ARCE {yr} OCDS stream...", flush=True)
-            try:
-                req = urllib.request.Request(url_gz, headers={"User-Agent": USER_AGENT})
-                with urllib.request.urlopen(req, timeout=180, context=ctx) as resp, open(cand_path, "wb") as f:
-                    while True:
-                        chunk = resp.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        f.write(chunk)
-                if os.path.getsize(cand_path) >= 500_000:
-                    active_year = yr
-                    target_path = cand_path
-                    downloaded_here = True
-                    found = True
-                    break
-                else:
-                    try:
-                        os.remove(cand_path)
-                    except OSError:
-                        pass
-            except Exception as exc:
-                last_err = exc
-                print(f"  [WARN] ARCE {yr} download unavailable: {exc}", flush=True)
+        active_year = int(m_y.group(1)) if m_y else cur_year
+        print(f"==> Using existing {gz_path} ({os.path.getsize(gz_path)/1024/1024:.2f} MB)...", flush=True)
+        conn.execute("DELETE FROM compras_estatales;")
+        conn.execute("DELETE FROM compras_adjudicaciones;")
+        conn.commit()
+        t_ins, t_adj, adjudicadas, vigentes = _stream_gz(gz_path, active_year, True, set())
+        if t_ins == 0:
+            raise RuntimeError("El flujo ARCE local no devolvió registros válidos.")
+        rebuild_compras_fts(conn)
+        print(f"  [OK] compras_estatales: {t_ins} ({adjudicadas} adj, {vigentes} vig) | compras_adjudicaciones: {t_adj}", flush=True)
+        return t_ins
+
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    target_years = years or (cur_year, cur_year - 1, cur_year - 2)
+    downloaded: list[tuple[int, str]] = []
+    last_err: Exception | None = None
+
+    for yr in target_years:
+        url_gz = f"https://data.open-contracting.org/en/publication/43/download?name={yr}.jsonl.gz"
+        cand_path = f"/tmp/arce-{yr}.jsonl.gz"
+        print(f"==> Downloading ARCE {yr} OCDS stream...", flush=True)
+        try:
+            req = urllib.request.Request(url_gz, headers={"User-Agent": _BROWSER_UA})
+            with urllib.request.urlopen(req, timeout=180, context=ctx) as resp, open(cand_path, "wb") as f:
+                while True:
+                    chunk = resp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+            if os.path.getsize(cand_path) >= 500_000:
+                downloaded.append((yr, cand_path))
+                print(f"  Downloaded arce-{yr}.jsonl.gz ({os.path.getsize(cand_path)/1024/1024:.1f} MB)", flush=True)
+            else:
+                os.remove(cand_path)
+        except Exception as exc:
+            last_err = exc
+            print(f"  [WARN] ARCE {yr} download unavailable: {exc}", flush=True)
+            if os.path.exists(cand_path):
                 try:
-                    if os.path.exists(cand_path):
-                        os.remove(cand_path)
+                    os.remove(cand_path)
                 except OSError:
                     pass
-        if not found:
-            raise RuntimeError(f"No se pudo descargar el flujo ARCE {cur_year}/{cur_year-1}: {last_err}")
 
-    year_start = f"{active_year}-01-01"
-    vigente_cutoff = (uy_now - timedelta(days=90)).strftime("%Y-%m-%d")
+    if not downloaded:
+        raise RuntimeError(f"No se pudo descargar ningún flujo ARCE {target_years}: {last_err}")
 
     conn.execute("DELETE FROM compras_estatales;")
+    conn.execute("DELETE FROM compras_adjudicaciones;")
     conn.commit()
 
+    seen_ocids: set[str] = set()
     total_inserted = 0
+    total_adj = 0
     adjudicadas = 0
     vigentes = 0
-    batch: list[tuple[Any, ...]] = []
-    seen_ocids: set[str] = set()
-
-    print(f"  Streaming {os.path.basename(target_path)} (year={active_year}, vigentes>={vigente_cutoff})...", flush=True)
-    with gzip.open(target_path, "rt", encoding="utf-8", errors="replace") as gz_f:
-        for line in gz_f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rel = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-
-            ocid = str(rel.get("ocid") or "").strip()
-            if not ocid or ocid in seen_ocids:
-                continue
-
-            buyer = rel.get("buyer") or {}
-            parties = rel.get("parties") or []
-            org = str(buyer.get("name") or "").strip()[:180]
-            uc = ""
-            party_suppliers: dict[str, str] = {}
-            all_party_suppliers: list[tuple[str, str]] = []
-            for pt in parties:
-                roles = pt.get("roles") or []
-                pname = str(pt.get("name") or "").strip()
-                pid = str(pt.get("id") or "").strip()
-                if "procuringEntity" in roles and not uc:
-                    uc = pname[:160]
-                if "supplier" in roles and pname:
-                    if pid:
-                        party_suppliers[pid] = pname
-                    all_party_suppliers.append((pid, pname))
-
-            tender = rel.get("tender") or {}
-            tipo_compra = str(tender.get("procurementMethodDetails") or tender.get("procurementMethod") or "Adjudicación ARCE").strip()[:80]
-            metodo = str(tender.get("procurementMethod") or "").strip()[:40]
-            t_title = str(tender.get("title") or "").strip()
-            t_desc = re.sub(r"\s+", " ", str(tender.get("description") or "")).strip()
-            titulo = f"{t_title} — {t_desc}".strip(" —") if (t_title and t_desc and t_desc not in t_title) else (t_desc or t_title)
-
-            rel_fecha = str(rel.get("date") or "")[:10]
-            awards = rel.get("awards") or []
-            doc_url = ""
-
-            if awards:
-                suppliers: list[str] = []
-                ruts: list[str] = []
-                totals_curr: dict[str, float] = {}
-                first_desc = ""
-                best_aw_date = ""
-
-                for aw in awards:
-                    aw_date = str(aw.get("date") or "")[:10]
-                    if aw_date >= year_start and aw_date > best_aw_date:
-                        best_aw_date = aw_date
-                    if not doc_url:
-                        for doc in aw.get("documents") or []:
-                            du = str(doc.get("url") or "").strip()
-                            if "comprasestatales.gub.uy" in du:
-                                doc_url = du.replace("http://", "https://", 1)
-                                break
-
-                    aw_sups = aw.get("suppliers") or []
-                    if aw_sups:
-                        for sp in aw_sups:
-                            sname = str(sp.get("name") or "").strip()
-                            sid = str(sp.get("id") or "").strip()
-                            if sname and sname not in suppliers:
-                                suppliers.append(sname)
-                            if sid and sid not in ruts:
-                                ruts.append(sid)
-                    else:
-                        aw_id = str(aw.get("id") or "").strip()
-                        if aw_id and aw_id in party_suppliers:
-                            sname = party_suppliers[aw_id]
-                            if sname not in suppliers:
-                                suppliers.append(sname)
-                            if aw_id not in ruts:
-                                ruts.append(aw_id)
-
-                    for it in aw.get("items") or []:
-                        if not first_desc:
-                            c = it.get("classification") or {}
-                            first_desc = re.sub(r"\s+", " ", str(c.get("description") or it.get("description") or "")).strip()
-                        try:
-                            qty = float(it.get("quantity") or 0.0)
-                            uv = (it.get("unit") or {}).get("value") or {}
-                            amt = float(uv.get("amount") or 0.0)
-                        except (TypeError, ValueError):
-                            continue
-                        raw_cur = str(uv.get("currency") or "UYU").strip().upper() or "UYU"
-                        cur = _CURR_NORM.get(raw_cur, raw_cur)
-                        if amt > 0 and qty > 0:
-                            totals_curr[cur] = totals_curr.get(cur, 0.0) + (amt * qty)
-
-                if not suppliers and all_party_suppliers:
-                    for pid, pname in all_party_suppliers[:5]:
-                        if pname not in suppliers:
-                            suppliers.append(pname)
-                        if pid and pid not in ruts:
-                            ruts.append(pid)
-
-                fecha = best_aw_date or rel_fecha
-                if not fecha or not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
-                    fecha = year_start
-                anio = int(fecha[:4])
-                estado = "adjudicada"
-
-                if totals_curr:
-                    moneda, monto = max(
-                        totals_curr.items(),
-                        key=lambda kv: kv[1] * _FX_TO_UYU_RANK_EST.get(kv[0], 1.0),
-                    )
-                    monto_uyu_est = monto * _FX_TO_UYU_RANK_EST.get(moneda, 1.0)
-                else:
-                    moneda, monto, monto_uyu_est = "UYU", 0.0, 0.0
-
-                prov_str = (
-                    f"{suppliers[0]} (y {len(suppliers)-1} más)"
-                    if len(suppliers) > 1
-                    else (suppliers[0] if suppliers else "")
-                )[:180]
-                rut_str = ruts[0].lstrip("RU/").strip()[:40] if ruts else ""
-                if not titulo:
-                    titulo = first_desc[:260]
-                adjudicadas += 1
-            else:
-                t_status = str(tender.get("status") or "").strip().lower()
-                if not (rel_fecha >= vigente_cutoff and t_status == "active"):
-                    continue
-                fecha = rel_fecha
-                anio = int(fecha[:4])
-                estado = "vigente"
-                t_val = tender.get("value") or {}
-                raw_cur = str(t_val.get("currency") or "UYU").strip().upper() or "UYU"
-                moneda = _CURR_NORM.get(raw_cur, raw_cur)
-                monto = 0.0
-                monto_uyu_est = 0.0
-                prov_str = ""
-                rut_str = ""
-                vigentes += 1
-
-            seen_ocids.add(ocid)
-            if not org:
-                org = uc[:180]
-
-            m_id = re.search(r"ocds-yfs5dr-i?(\d+)", ocid)
-            url_oficial = (
-                f"https://www.comprasestatales.gub.uy/consultas/detalle/mostrar-llamado/1/id/{m_id.group(1)}"
-                if m_id
-                else (doc_url or fallback_url)
-            )
-
-            batch.append(
-                (
-                    ocid, anio, fecha, org, uc, tipo_compra, metodo, estado,
-                    titulo[:260], prov_str, rut_str,
-                    round(monto, 2), moneda, round(monto_uyu_est, 2), url_oficial,
-                )
-            )
-            if len(batch) >= 5000:
-                conn.executemany(
-                    """
-                    INSERT OR IGNORE INTO compras_estatales(
-                        ocid, anio, fecha, organismo, unidad_compradora, tipo_compra,
-                        metodo, estado, titulo, proveedor, rut_proveedor,
-                        monto, moneda, monto_uyu_est, url_oficial
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-                    """,
-                    batch,
-                )
-                conn.commit()
-                total_inserted += len(batch)
-                batch.clear()
-
-    if batch:
-        conn.executemany(
-            """
-            INSERT OR IGNORE INTO compras_estatales(
-                ocid, anio, fecha, organismo, unidad_compradora, tipo_compra,
-                metodo, estado, titulo, proveedor, rut_proveedor,
-                monto, moneda, monto_uyu_est, url_oficial
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-            """,
-            batch,
-        )
-        conn.commit()
-        total_inserted += len(batch)
+    legacy_year = max(yr for yr, _ in downloaded)
+    try:
+        for yr, path in sorted(downloaded, key=lambda x: -x[0]):
+            t_i, t_a, n_a, n_v = _stream_gz(path, yr, yr == legacy_year, seen_ocids)
+            total_inserted += t_i
+            total_adj += t_a
+            adjudicadas += n_a
+            vigentes += n_v
+    finally:
+        for _yr, path in downloaded:
+            if os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
     if total_inserted == 0:
         raise RuntimeError("El flujo ARCE descargado no devolvió registros válidos.")
     print("  Rebuilding compras_fts...", flush=True)
     rebuild_compras_fts(conn)
-    if downloaded_here and os.path.exists(target_path):
-        try:
-            os.remove(target_path)
-        except OSError:
-            pass
-    print(f"  [OK] compras_estatales: {total_inserted} total ({adjudicadas} adjudicadas, {vigentes} vigentes)", flush=True)
+    apply_bcu_fx_to_adjudicaciones(conn)
+    print(f"  [OK] compras_estatales ({legacy_year}): {total_inserted} ({adjudicadas} adj, {vigentes} vig) | compras_adjudicaciones ({len(downloaded)} años): {total_adj}", flush=True)
     return total_inserted
+
+
+def ingest_fx_oficial_bcu(conn, years: tuple[int, ...] | None = None) -> int:
+    """Download official daily BCU rates (USD, EUR, UI, UR) into fx_oficial_bcu."""
+    import economia
+    from datetime import date as _date
+
+    uy_today = datetime.now(timezone(timedelta(hours=-3))).date()
+    target_years = sorted(years) if years else [uy_today.year - 2, uy_today.year - 1, uy_today.year]
+    codes = [
+        economia.BCU_CODES["USD"],
+        economia.BCU_CODES["EUR"],
+        economia.BCU_CODES["UI"],
+        economia.BCU_CODES["UR"],
+    ]
+    rows_to_upsert: list[tuple[str, str, float, float, float, str]] = []
+    print(f"==> Fetching official BCU FX rates for years {target_years}...", flush=True)
+
+    # BCU SOAP silently returns empty on multi-month ranges; query 1 calendar month per chunk
+    import calendar
+
+    chunks: list[tuple[_date, _date]] = []
+    for yr in target_years:
+        if yr > uy_today.year:
+            continue
+        max_m = uy_today.month if yr == uy_today.year else 12
+        for mo in range(1, max_m + 1):
+            last_d = calendar.monthrange(yr, mo)[1]
+            fd = _date(yr, mo, 1)
+            fh = min(_date(yr, mo, last_d), uy_today)
+            if fd <= fh:
+                chunks.append((fd, fh))
+
+    def _fetch_chunk(fd_fh: tuple[_date, _date]) -> list[dict[str, Any]]:
+        fd, fh = fd_fh
+        return economia._query_bcu_range(codes, fd.isoformat(), fh.isoformat())
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futs = {pool.submit(_fetch_chunk, ch): ch for ch in chunks}
+        for fut in concurrent.futures.as_completed(futs):
+            fd, fh = futs[fut]
+            try:
+                recs = fut.result()
+            except Exception as exc:
+                print(f"  [WARN] BCU FX {fd}..{fh} failed: {exc}", flush=True)
+                continue
+            for r in recs:
+                fecha = str(r.get("fecha") or "")[:10]
+                iso = str(r.get("iso") or "").upper()
+                val = float(r.get("valor_uyu") or 0.0)
+                if not fecha or not iso or val <= 0:
+                    continue
+                rows_to_upsert.append(
+                    (fecha, iso, float(r.get("compra_uyu") or 0.0), float(r.get("venta_uyu") or 0.0), val, "BCU")
+                )
+
+    if not rows_to_upsert:
+        raise RuntimeError("BCU SOAP no devolvió cotizaciones oficiales válidas.")
+    conn.executemany(
+        """
+        INSERT INTO fx_oficial_bcu(fecha, moneda, compra_uyu, venta_uyu, valor_uyu, fuente)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(fecha, moneda) DO UPDATE SET
+            compra_uyu=excluded.compra_uyu,
+            venta_uyu=excluded.venta_uyu,
+            valor_uyu=excluded.valor_uyu,
+            fuente=excluded.fuente
+        """,
+        rows_to_upsert,
+    )
+    conn.commit()
+    total = int(conn.execute("SELECT COUNT(*) FROM fx_oficial_bcu").fetchone()[0])
+    print(f"  [OK] fx_oficial_bcu: +{len(rows_to_upsert)} upserted (total={total})", flush=True)
+    return total
+
+
+def apply_bcu_fx_to_adjudicaciones(conn) -> int:
+    """Populate monto_uyu_bcu, fx_fecha, fx_valor on non-anomalous compras_adjudicaciones rows."""
+    # Load official rates grouped & sorted by date
+    fx_dates: dict[str, list[str]] = {}
+    fx_vals: dict[str, list[float]] = {}
+    try:
+        rows_fx = conn.execute("SELECT moneda, fecha, valor_uyu FROM fx_oficial_bcu ORDER BY moneda, fecha").fetchall()
+    except sqlite3.OperationalError:
+        return 0
+    for r in rows_fx:
+        m = str(r[0] or "").upper()
+        f = str(r[1] or "")[:10]
+        v = float(r[2] or 0.0)
+        if m and f and v > 0:
+            fx_dates.setdefault(m, []).append(f)
+            fx_vals.setdefault(m, []).append(v)
+
+    # Reset anomalies to NULL explicitly
+    conn.execute(
+        "UPDATE compras_adjudicaciones SET monto_uyu_bcu = NULL, fx_fecha = '', fx_valor = NULL WHERE is_amount_anomaly = 1 OR COALESCE(monto, 0) <= 0;"
+    )
+    # Direct UYU (1:1)
+    cur_uyu = conn.execute(
+        """
+        UPDATE compras_adjudicaciones
+        SET monto_uyu_bcu = ROUND(monto, 2), fx_fecha = COALESCE(fecha, ''), fx_valor = 1.0
+        WHERE is_amount_anomaly = 0 AND UPPER(COALESCE(moneda, 'UYU')) = 'UYU' AND COALESCE(monto, 0) > 0
+        """
+    )
+    updated = int(cur_uyu.rowcount or 0)
+
+    if not fx_dates:
+        conn.commit()
+        return updated
+
+    # Fetch non-UYU non-anomalous rows once and batch-update by PRIMARY KEY (id) — O(N) instead of O(N*D)!
+    rows_to_conv = conn.execute(
+        """
+        SELECT id, UPPER(moneda) AS cur, COALESCE(fecha, '') AS fec, monto
+        FROM compras_adjudicaciones
+        WHERE is_amount_anomaly = 0 AND COALESCE(monto, 0) > 0 AND UPPER(COALESCE(moneda, 'UYU')) != 'UYU'
+        """
+    ).fetchall()
+    pair_cache: dict[tuple[str, str], tuple[str, float] | None] = {}
+    updates: list[tuple[float, str, float, int]] = []
+    for r in rows_to_conv:
+        raw_cur = str(r[1] or "")
+        fec = str(r[2] or "")[:10]
+        key = (raw_cur, fec)
+        if key not in pair_cache:
+            lookup_cur = "UI" if raw_cur == "UYI" else raw_cur
+            dates = fx_dates.get(lookup_cur)
+            vals = fx_vals.get(lookup_cur)
+            if not dates or not vals:
+                pair_cache[key] = None
+            else:
+                if fec:
+                    idx = bisect.bisect_right(dates, fec) - 1
+                    if idx < 0:
+                        idx = 0
+                else:
+                    idx = len(dates) - 1
+                pair_cache[key] = (dates[idx], vals[idx])
+        hit = pair_cache[key]
+        if hit is not None:
+            fx_d, fx_v = hit
+            updates.append((round(float(r[3]) * fx_v, 2), fx_d, fx_v, int(r[0])))
+
+    if updates:
+        conn.executemany(
+            "UPDATE compras_adjudicaciones SET monto_uyu_bcu = ?, fx_fecha = ?, fx_valor = ? WHERE id = ?",
+            updates,
+        )
+        updated += len(updates)
+    conn.commit()
+    return updated
+
+
+def parse_rc2025_bal_gastos_rows(lines, url_fuente: str) -> list[tuple[Any, ...]]:
+    """Stream-parse MEF RC2025 bal_gastos.csv and aggregate by (anio, inciso, ue, programa, tipo_gasto)."""
+    agg: dict[tuple[int, str, str, str, str], list[Any]] = {}
+    reader = csv.DictReader(lines, delimiter=";")
+    for raw_r in reader:
+        r = {(k or "").strip().upper(): (v or "").strip() for k, v in raw_r.items() if k}
+        inc_raw = r.get("INCISO") or ""
+        ue_raw = r.get("UNIDAD_EJECUTORA") or ""
+        if not inc_raw or not inc_raw.isdigit():
+            continue
+        anio = _clean_int(r.get("ANIO") or r.get("AÑO") or "2025") or 2025
+        inc_2d = str(int(inc_raw)).zfill(2)
+        ue_3d = str(int(ue_raw)).zfill(3) if ue_raw.isdigit() else ue_raw
+        prog_cod = (r.get("PROGRAMA") or "").strip()
+        tipo_g = (r.get("TIPO_GASTO") or "").strip().upper()
+        key = (anio, inc_2d, ue_3d, prog_cod, tipo_g)
+        bucket = agg.get(key)
+        if bucket is None:
+            bucket = [
+                anio,
+                inc_2d,
+                (r.get("INST_DESC") or "").strip(),
+                (r.get("CLASIFICACION_INCISOS_DESC") or "").strip(),
+                ue_3d,
+                (r.get("UE_DESC") or "").strip(),
+                prog_cod,
+                (r.get("PROG_DESC") or "").strip(),
+                tipo_g,
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                url_fuente,
+            ]
+            agg[key] = bucket
+        bucket[9] += parse_uy_num(r.get("CREDITO_APERTURA"))
+        bucket[10] += parse_uy_num(r.get("MODIF_APERTURA"))
+        bucket[11] += parse_uy_num(r.get("CREDITO"))
+        bucket[12] += parse_uy_num(r.get("OBLIGADO"))
+        bucket[13] += parse_uy_num(r.get("CREDITO_ANTERIOR"))
+        bucket[14] += parse_uy_num(r.get("OBLIGADO_ANTERIOR"))
+    return [tuple(v) for v in agg.values()]
+
+
+def ingest_presupuesto_ejecucion(conn, zip_path: str | None = None) -> int:
+    """Download MEF RC2025.zip (or read local zip_path) and load aggregated executed budget."""
+    downloaded_here = False
+    target_zip = zip_path or "/tmp/rc2025.zip"
+    if not (zip_path and os.path.exists(zip_path)):
+        print("==> Downloading MEF Rendición de Cuentas 2025 (Datos abiertos RC2025.zip)...", flush=True)
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        req = urllib.request.Request(_RC2025_ZIP_URL, headers={"User-Agent": _BROWSER_UA})
+        with urllib.request.urlopen(req, timeout=180, context=ctx) as resp, open(target_zip, "wb") as f:
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+        downloaded_here = True
+        print(f"  Downloaded rc2025.zip ({os.path.getsize(target_zip)/1024/1024:.1f} MB)", flush=True)
+
+    try:
+        with zipfile.ZipFile(target_zip, "r") as zf:
+            bal_name = next((n for n in zf.namelist() if n.lower().endswith("bal_gastos.csv")), None)
+            if not bal_name:
+                raise RuntimeError("RC2025.zip no contiene bal_gastos.csv.")
+            print(f"  Streaming {bal_name}...", flush=True)
+            with zf.open(bal_name, "r") as bf:
+                text_stream = io.TextIOWrapper(bf, encoding="latin-1", errors="replace", newline="")
+                rows = parse_rc2025_bal_gastos_rows(text_stream, _RC2025_SOURCE_PAGE)
+    finally:
+        if downloaded_here and os.path.exists(target_zip):
+            try:
+                os.remove(target_zip)
+            except OSError:
+                pass
+
+    if not rows:
+        raise RuntimeError("RC2025 bal_gastos.csv devolvió 0 filas agregadas.")
+    conn.execute("DELETE FROM presupuesto_ejecucion;")
+    conn.executemany(
+        """
+        INSERT INTO presupuesto_ejecucion(
+            anio, inciso_cod, inst_desc, clasificacion, ue_cod, ue_desc,
+            programa_cod, prog_desc, tipo_gasto,
+            credito_apertura, modif_apertura, credito, obligado,
+            credito_anterior, obligado_anterior, url_fuente
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """,
+        rows,
+    )
+    conn.commit()
+    print(f"  [OK] presupuesto_ejecucion: {len(rows)} aggregated rows (RC2025)", flush=True)
+    return len(rows)
+
+
+def ingest_rupe(conn) -> int:
+    """Download latest RUPE state suppliers dataset from catalogodatos.gub.uy into SQLite (masking C.I.)."""
+    from entity_ids import classify_provider_id
+
+    print("==> Downloading RUPE suppliers catalog from CKAN...", flush=True)
+    pkg_url = f"https://catalogodatos.gub.uy/api/3/action/package_show?id={_RUPE_CKAN_PKG}"
+    pkg_data = json.loads(_http_get_bytes(pkg_url, timeout=25).decode("utf-8", "replace"))
+    resources = ((pkg_data.get("result") or {}).get("resources") or [])
+    candidates = [
+        r for r in resources
+        if "proveedor" in str(r.get("name") or "").lower() and (r.get("url") or r.get("datastore_active"))
+    ]
+    if not candidates:
+        raise RuntimeError("No se encontró recurso activo de RUPE en CKAN.")
+    chosen = candidates[-1]
+    period_label = str(chosen.get("name") or "RUPE 2026").strip()
+    csv_url = str(chosen.get("url") or "").strip()
+    rid = str(chosen.get("id") or "").strip()
+    src_url = f"https://catalogodatos.gub.uy/dataset/{_RUPE_CKAN_PKG}"
+
+    records: list[dict[str, str]] = []
+    if csv_url and csv_url.lower().endswith(".csv"):
+        raw = _http_get_bytes(csv_url, timeout=60)
+        records = _decode_msp_csv(raw)
+    elif rid:
+        offset = 0
+        page = 5000
+        while offset < 150000:
+            ds_url = f"https://catalogodatos.gub.uy/api/3/action/datastore_search?resource_id={rid}&limit={page}&offset={offset}"
+            payload = json.loads(_http_get_bytes(ds_url, timeout=30).decode("utf-8", "replace"))
+            recs = (payload.get("result") or {}).get("records") or []
+            if not recs:
+                break
+            records.extend(recs)
+            if len(recs) < page:
+                break
+            offset += page
+
+    rows_by_id: dict[str, tuple[Any, ...]] = {}
+    for rec in records:
+        ident_raw = str(rec.get("identificacion_prov") or rec.get("IDENTIFICACION_PROV") or "").strip()
+        denom = str(rec.get("denominacion_social_prov") or rec.get("DENOMINACION_SOCIAL_PROV") or "").strip()
+        if not ident_raw or not denom:
+            continue
+        id_info = classify_provider_id(ident_raw)
+        if id_info["id_tipo"] == "CI_UY":
+            pk_id = f"cihash:{id_info['ci_hash']}"
+            rut_12 = ""
+            id_masked = id_info["id_masked"]
+            ci_hash = id_info["ci_hash"]
+        else:
+            pk_id = id_info["rut_12"] or id_info["id_clean"]
+            rut_12 = id_info["rut_12"]
+            id_masked = id_info["id_masked"]
+            ci_hash = ""
+        rows_by_id[pk_id] = (
+            pk_id,
+            id_info["id_tipo"],
+            rut_12,
+            id_masked,
+            ci_hash,
+            denom[:200],
+            str(rec.get("pais_prov") or rec.get("PAIS_PROV") or "").strip()[:80],
+            str(rec.get("domicilio_fiscal") or rec.get("DOMICILIO_FISCAL") or "").strip()[:200],
+            str(rec.get("localidad_prov") or rec.get("LOCALIDAD_PROV") or "").strip()[:100],
+            str(rec.get("departamento_prov") or rec.get("DEPARTAMENTO_PROV") or "").strip()[:80],
+            str(rec.get("estado_prov") or rec.get("ESTADO_PROV") or "").strip()[:60],
+            period_label[:120],
+            src_url,
+        )
+
+    if not rows_by_id:
+        raise RuntimeError("RUPE devolvió 0 proveedores válidos.")
+    conn.execute("DELETE FROM rupe_proveedores;")
+    conn.executemany(
+        """
+        INSERT OR REPLACE INTO rupe_proveedores(
+            id_raw, id_tipo, rut_12, id_masked, ci_hash, denominacion,
+            pais, domicilio, localidad, departamento, estado, corte_periodo, url_fuente
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        list(rows_by_id.values()),
+    )
+    conn.commit()
+    rebuild_rupe_fts(conn)
+    print(f"  [OK] rupe_proveedores: {len(rows_by_id)} rows ({period_label})", flush=True)
+    return len(rows_by_id)
+
+
+def ingest_uaip_reservas(conn) -> int:
+    """Download UAIP classified/reserved information registry from CKAN DataStore into SQLite."""
+    print("==> Downloading UAIP información reservada registry from CKAN...", flush=True)
+    src_url = f"https://catalogodatos.gub.uy/api/3/action/datastore_search?resource_id={_UAIP_RESERVADA_RID}"
+    csv_url = f"https://catalogodatos.gub.uy/datastore/dump/{_UAIP_RESERVADA_RID}?bom=True"
+
+    records: list[dict[str, Any]] = []
+    try:
+        raw = _http_get_bytes(csv_url, timeout=45)
+        records = _decode_msp_csv(raw)
+    except Exception:
+        offset = 0
+        page = 1000
+        while offset < 50000:
+            ds_url = f"{src_url}&limit={page}&offset={offset}"
+            payload = json.loads(_http_get_bytes(ds_url, timeout=25).decode("utf-8", "replace"))
+            recs = (payload.get("result") or {}).get("records") or []
+            if not recs:
+                break
+            records.extend(recs)
+            if len(recs) < page:
+                break
+            offset += page
+
+    rows: list[tuple[Any, ...]] = []
+    for idx, rec in enumerate(records):
+        org = str(rec.get("Nombre Unidad Ejecutora o dependencia u organismo") or rec.get("Nombre Inciso") or "").strip()
+        inciso = str(rec.get("Nombre Inciso") or rec.get("Inciso") or "").strip()
+        tema = str(rec.get("Contenido tematico") or "").strip()[:500]
+        if not org and not inciso and not tema:
+            continue
+        ckan_id = str(rec.get("_id") or f"uaip-{idx}")
+        rows.append(
+            (
+                ckan_id,
+                str(rec.get("Año Informe") or "").strip()[:10],
+                str(rec.get("Mes informe") or "").strip()[:20],
+                inciso[:180],
+                org[:200],
+                str(rec.get("Nombre corto") or "").strip()[:80],
+                str(rec.get("Grupo de organismos") or "").strip()[:120],
+                str(rec.get("Reserva") or "").strip()[:80],
+                tema,
+                str(rec.get("Resolucion") or "").strip()[:120],
+                str(rec.get("Fecha Resolucion") or "").strip()[:40],
+                str(rec.get("Comentarios") or "").strip()[:300],
+                src_url,
+            )
+        )
+
+    if not rows:
+        raise RuntimeError("UAIP reservas devolvió 0 registros válidos.")
+    conn.execute("DELETE FROM uaip_reservas;")
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO uaip_reservas(
+            ckan_id, anio_informe, mes_informe, inciso_raw, organismo_raw,
+            nombre_corto, grupo_organismos, reserva, contenido_tematico,
+            resolucion, fecha_resolucion, comentarios, url_fuente
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
+    )
+    conn.commit()
+    print(f"  [OK] uaip_reservas: {len(rows)} rows", flush=True)
+    return len(rows)
+
+
+def extract_organismo_from_jutep_title(clean_title: str) -> str:
+    """Extract organism label from JUTEP <title>, handling '(2020-2025)', '- UTE - (2020-2025)', and missing spaces after '-'."""
+    t = re.sub(r"\s+", " ", str(clean_title or "")).split("|", 1)[0].strip()
+    if not t:
+        return ""
+    # Strip trailing parenthesized or bare year ranges like "(2020-2025)", "2020-2025", "(2025)"
+    t = re.sub(r"\s*[-–:]?\s*\(?\s*20\d{2}\s*(?:[-–/]\s*20\d{2})?\s*\)?\s*$", "", t).strip(" -–:_,.")
+    # Prefer segment after "Ingresos -" (covers "-Administración..." without space after hyphen)
+    m_ing = re.search(r"ingresos\s*[-–:]\s*(.+)$", t, re.I)
+    if m_ing:
+        org = m_ing.group(1)
+    else:
+        m_dash = re.search(r"[-–]\s*(.+)$", t)
+        org = m_dash.group(1) if m_dash else ""
+    org = re.sub(r"\s*[-–:]?\s*\(?\s*20\d{2}\s*(?:[-–/]\s*20\d{2})?\s*\)?\s*$", "", org)
+    org = re.sub(r"\s+", " ", org).strip(" -–:_,.")
+    if len(org) < 3 or norm_text_simple(org) in ("declaraciones juradas", "publicacion declaraciones juradas", "actas de apertura"):
+        return "" if "actas de apertura" in org.lower() else org[:180]
+    return org[:180]
+
+
+def norm_text_simple(s: str) -> str:
+    return re.sub(r"\s+", " ", str(s or "").strip().lower())
+
+
+def clean_jutep_nombre(raw_nombre: str) -> str:
+    """Remove empty parentheses, orphan '(', Drupal '_0' duplicates, and dangling Spanish connectors."""
+    s = re.sub(r"\(\s*\)", "", str(raw_nombre or ""))
+    s = re.sub(r"\s+", " ", s).strip(" -–_,.+()")
+    # Strip trailing standalone '0' from Drupal duplicate filenames (e.g. "MTOP Peris Subsecretaria 0")
+    s = re.sub(r"\s+0$", "", s)
+    # Strip dangling Spanish connectors/prepositions left after stripping years/suffixes
+    s = re.sub(r"(?:\s+(?:y|\+|e|de|del))+$", "", s, flags=re.I)
+    # Strip unclosed trailing '(' segments like "Acta 01 06 (26"
+    s = re.sub(r"\s*\([^)]*$", "", s)
+    return re.sub(r"\s+", " ", s).strip(" -–_,.+()")
+
+
+def extract_jutep_page_title(html: str) -> tuple[str, str]:
+    """Extract (clean_title, organismo_label) from HTML <title> tag (gub.uy h1 is generic)."""
+    m_t = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.I | re.S)
+    raw_t = re.sub(r"\s+", " ", clean_html(m_t.group(1))).strip() if m_t else ""
+    if not raw_t:
+        m_h = re.search(r"<h1[^>]*>(.*?)</h1>", html or "", re.I | re.S)
+        raw_t = re.sub(r"\s+", " ", clean_html(m_h.group(1))).strip() if m_h else ""
+    clean_t = raw_t.split("|", 1)[0].strip()
+    org = extract_organismo_from_jutep_title(clean_t)
+    return (clean_t[:240], org[:180])
+
+
+def parse_jutep_pdf_header_text(text: str) -> dict[str, str]:
+    """Extract non-sensitive header fields from digital JUTEP PDF page-1 text (never stores C.I.)."""
+    t = str(text or "")
+    out = {
+        "apellidos_pdf": "",
+        "nombres_pdf": "",
+        "tipo_declaracion_pdf": "",
+        "fecha_valor": "",
+    }
+    m_ap = re.search(r"Apellidos?\s*:\s*([^\r\n]+)", t, re.I)
+    if m_ap:
+        ap = re.sub(r"\s+", " ", m_ap.group(1)).strip(" :-,.")
+        ap = re.split(r"\b(?:Nombres?|Documento|C\.?\s*I\.?|Declara|Fecha)\b", ap, flags=re.I)[0].strip()
+        out["apellidos_pdf"] = ap[:120]
+    m_nm = re.search(r"Nombres?\s*:\s*([^\r\n]+)", t, re.I)
+    if m_nm:
+        nm = re.sub(r"\s+", " ", m_nm.group(1)).strip(" :-,.")
+        nm = re.split(r"\b(?:Apellidos?|Documento|C\.?\s*I\.?|Declara|Fecha)\b", nm, flags=re.I)[0].strip()
+        out["nombres_pdf"] = nm[:120]
+    m_td = re.search(r"Declara\s+([A-ZÁÉÍÓÚÑ]+)", t, re.I)
+    if m_td:
+        out["tipo_declaracion_pdf"] = m_td.group(1).upper().strip()[:40]
+    m_fv = re.search(r"Fecha\s+Valor\s*:\s*(\d{1,2}/\d{1,2}/\d{4})", t, re.I)
+    if m_fv:
+        out["fecha_valor"] = m_fv.group(1).strip()[:20]
+    return out
+
+
+def parse_jutep_omisos_rows(
+    tipo_lista: str, records: list[dict[str, Any]], src_url: str
+) -> list[tuple[str, str, str, str, str, str, str, str, str, str, str]]:
+    """Parse official uppercase JUTEP CKAN CSV rows with strict C.I. masking & hashing."""
+    from entity_ids import hash_ci, mask_ci
+
+    out: list[tuple[str, str, str, str, str, str, str, str, str, str, str]] = []
+    for raw_r in records:
+        r = {re.sub(r"\s+", " ", str(k or "").strip()).upper(): str(v or "").strip() for k, v in raw_r.items() if k}
+        if tipo_lista == "funcionario_omiso":
+            nom = r.get("NOMBRE") or r.get("NOMBRES") or ""
+            ap = r.get("APELLIDO") or r.get("APELLIDOS") or ""
+            full_name = re.sub(r"\s+", " ", f"{nom} {ap}").strip()
+            if not full_name:
+                continue
+            doc = re.sub(r"\D+", "", r.get("NRO DOCUMENTO") or "")
+            dig = re.sub(r"\D+", "", r.get("DIGITO") or "")
+            ci_raw = f"{doc}{dig}" if doc else ""
+            ci_masked = mask_ci(ci_raw) if ci_raw else ""
+            ci_hash_val = hash_ci(ci_raw) if ci_raw else ""
+            org = r.get("ORGANISMO") or r.get("INCISO") or ""
+            cargo = r.get("DENOMINACION DEL CARGO") or r.get("CARGO") or ""
+            fecha = r.get("FECHA OMISION") or ""
+            m_yr = re.search(r"(19|20)\d{2}", fecha)
+            anio = m_yr.group(0) if m_yr else ""
+            det_parts = []
+            if ci_masked:
+                det_parts.append(f"C.I.: {ci_masked}")
+            inciso = r.get("INCISO") or ""
+            if inciso and inciso.upper() != org.upper():
+                det_parts.append(f"Inciso: {inciso}")
+            if fecha:
+                det_parts.append(f"Fecha omisión: {fecha}")
+            detalle = " · ".join(det_parts)[:300]
+            out.append((tipo_lista, full_name[:180], ap[:120], org[:180], cargo[:160], anio, fecha[:40], detalle, ci_masked, ci_hash_val, src_url))
+        else:
+            nom = r.get("NOMBRE") or r.get("NOMBRES") or ""
+            ap = r.get("APELLIDO") or r.get("APELLIDOS") or ""
+            full_name = re.sub(r"\s+", " ", f"{nom} {ap}").strip()
+            if not full_name:
+                continue
+            org = r.get("PARTIDO") or r.get("LEMA") or ""
+            cargo = r.get("CANDIDATURA") or r.get("DEPARTAMENTO") or ""
+            fecha = r.get("FECHA DE INCUMPLIMIENTO") or r.get("FECHA") or ""
+            m_yr = re.search(r"(19|20)\d{2}", fecha)
+            anio = m_yr.group(0) if m_yr else ""
+            det_parts = []
+            if cargo:
+                det_parts.append(f"Candidatura: {cargo}")
+            if org:
+                det_parts.append(f"Partido: {org}")
+            if fecha:
+                det_parts.append(f"Fecha: {fecha}")
+            detalle = " · ".join(det_parts)[:300]
+            out.append((tipo_lista, full_name[:180], ap[:120], org[:180], cargo[:160], anio, fecha[:40], detalle, "", "", src_url))
+    return out
+
+
+def _extract_jutep_pdf_page1(url_pdf: str, ctx: ssl.SSLContext) -> tuple[str, int, str, str, str, str, str, str]:
+    """Download up to 6 MB of a JUTEP PDF and extract page-1 digital text header via pypdf (no OCR/LLM)."""
+    from pypdf import PdfReader
+
+    now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    try:
+        req = urllib.request.Request(url_pdf, headers={"User-Agent": _BROWSER_UA})
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
+            raw = resp.read(6_000_000)
+        reader = PdfReader(io.BytesIO(raw))
+        n_pages = len(reader.pages)
+        txt = (reader.pages[0].extract_text() or "").strip() if n_pages > 0 else ""
+        if len(txt) < 25:
+            return (url_pdf, n_pages, "escaneado_sin_texto", "", "", "", "", "")
+        meta = parse_jutep_pdf_header_text(txt)
+        return (
+            url_pdf,
+            n_pages,
+            "pypdf_digital",
+            meta["apellidos_pdf"],
+            meta["nombres_pdf"],
+            meta["tipo_declaracion_pdf"],
+            meta["fecha_valor"],
+            "",
+        )
+    except Exception as exc:
+        return (url_pdf, 0, "error_lectura", "", "", "", "", f"{type(exc).__name__}: {str(exc)[:120]}")
 
 
 def _parse_jutep_pdf_meta(link_text: str, pdf_url: str, page_title: str) -> tuple[str, str, str, int | None, str]:
@@ -1541,22 +2475,24 @@ def _parse_jutep_pdf_meta(link_text: str, pdf_url: str, page_title: str) -> tupl
     m_yr = re.search(r"(20\d{2})", f"{fname_clean} {page_title}")
     anio = int(m_yr.group(1)) if m_yr else None
 
+    low_file = f"{label} {fname_clean}".lower()
     low_all = f"{label} {fname_clean} {page_title}".lower()
     tipo_dec = ""
-    if "cese" in low_all:
+    if "complementaria" in low_file:
+        tipo_dec = "complementaria"
+    elif "cese" in low_file:
         tipo_dec = "cese"
-    elif "inicio" in low_all or "asunc" in low_all or "ingreso" in low_all:
+    elif "inicio" in low_file or "asunc" in low_file or "ingreso" in low_file:
         tipo_dec = "inicio"
     elif "candidat" in low_all:
         tipo_dec = "candidato"
-    elif "peri" in low_all or "bienal" in low_all:
+    elif "peri" in low_file or "bienal" in low_file:
         tipo_dec = "periodica"
+    elif "cese" in low_all:
+        tipo_dec = "cese"
 
-    # Extract organismo from page title (after "-")
-    org = ""
-    m_org = re.search(r"[-–]\s*([^-–]+)$", page_title)
-    if m_org:
-        org = re.sub(r"\s*20\d{2}.*$", "", m_org.group(1)).strip()
+    # Extract organismo from page title (handling parenthesized year ranges & missing dash spaces)
+    org = extract_organismo_from_jutep_title(page_title)
 
     cargo = ""
     for kw, lbl in (
@@ -1568,6 +2504,7 @@ def _parse_jutep_pdf_meta(link_text: str, pdf_url: str, page_title: str) -> tupl
         ("intendent", "Intendente/a"),
         ("edil", "Edil"),
         ("alcald", "Alcalde/sa"),
+        ("vicepresident", "Vicepresidente/a"),
         ("presidente", "Presidente/a"),
         ("director", "Director/a"),
         ("juez", "Juez/a"),
@@ -1577,11 +2514,11 @@ def _parse_jutep_pdf_meta(link_text: str, pdf_url: str, page_title: str) -> tupl
             cargo = lbl
             break
 
-    # Clean name tokens from years/type suffixes
+    # Clean name tokens from years/type suffixes and leftover connectors/parens
     nombre = re.sub(r"\b(20\d{2}|cese|inicio|bienal|ddjj|declaracion|jurada|diputado|diputada|senador|senadora|ministro|ministra|pdf|modificada|rectificativa|complementaria)\b", "", label, flags=re.I)
-    nombre = re.sub(r"\s+", " ", nombre).strip(" -–_,.")
+    nombre = clean_jutep_nombre(nombre)
     if len(nombre) < 3:
-        nombre = fname_clean[:120]
+        nombre = clean_jutep_nombre(fname_clean)[:120]
     return (nombre[:180], cargo[:100], org[:180], anio, tipo_dec)
 
 
@@ -1630,8 +2567,7 @@ def ingest_jutep(conn) -> dict[str, int]:
             body = _get_html(url)
         except Exception:
             return ("", [], [])
-        m_t = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.I | re.S)
-        title = re.sub(r"\s+", " ", clean_html(m_t.group(1))).strip() if m_t else ""
+        title, _org_from_title = extract_jutep_page_title(body)
         pdfs: list[tuple[str, str]] = []
         for m in re.finditer(r'<a[^>]+href=["\']([^"\']+\.pdf(?:\?[^"\']*)?)["\'][^>]*>(.*?)</a>', body, re.I | re.S):
             href, ltxt = m.group(1), re.sub(r"\s+", " ", clean_html(m.group(2))).strip()
@@ -1678,19 +2614,69 @@ def ingest_jutep(conn) -> dict[str, int]:
 
     if not dec_rows:
         raise RuntimeError("JUTEP devolvió 0 declaraciones juradas.")
+
+    # Incremental persistent page-1 digital header extraction for legislative PDFs (2025+ or unknown year)
+    cached_meta: dict[str, tuple[str, str, str]] = {}
+    for cr in conn.execute("SELECT url_pdf, apellidos_pdf, nombres_pdf, metodo_extraccion FROM jutep_pdf_meta").fetchall():
+        cached_meta[str(cr["url_pdf"])] = (
+            str(cr["apellidos_pdf"] or ""),
+            str(cr["nombres_pdf"] or ""),
+            str(cr["metodo_extraccion"] or ""),
+        )
+
+    def _needs_pdf_check(row_tup: tuple[Any, ...]) -> bool:
+        _nom, cargo, org, _cat, anio, _td, tit, _u, pdf_u = row_tup
+        if pdf_u in cached_meta:
+            return False
+        blob = f"{cargo} {org} {tit}".lower()
+        is_leg = any(k in blob for k in ("senador", "diputad", "representante", "legislativo"))
+        if not is_leg:
+            return False
+        return (anio is None) or (int(anio) >= 2025)
+
+    to_fetch_pdfs = [r[8] for r in dec_rows.values() if _needs_pdf_check(r)][:160]
+    if to_fetch_pdfs:
+        print(f"  Extracting page-1 digital headers for {len(to_fetch_pdfs)} uncached legislative JUTEP PDFs...", flush=True)
+        now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        pdf_meta_batch: list[tuple[Any, ...]] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(_extract_jutep_pdf_page1, pu, ctx) for pu in to_fetch_pdfs]
+            for fut in concurrent.futures.as_completed(futs):
+                url_p, npgs, met, ap, nm, td_pdf, fv, err_d = fut.result()
+                pdf_meta_batch.append((url_p, npgs, met, ap, nm, td_pdf, fv, err_d, now_iso))
+                cached_meta[url_p] = (ap, nm, met)
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO jutep_pdf_meta(
+                url_pdf, paginas, metodo_extraccion, apellidos_pdf, nombres_pdf,
+                tipo_declaracion_pdf, fecha_valor, error_detalle, checked_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            pdf_meta_batch,
+        )
+        conn.commit()
+        n_dig = sum(1 for x in pdf_meta_batch if x[2] == "pypdf_digital")
+        n_scn = sum(1 for x in pdf_meta_batch if x[2] == "escaneado_sin_texto")
+        print(f"  [OK] jutep_pdf_meta cached: +{len(pdf_meta_batch)} (digital={n_dig}, escaneado={n_scn})", flush=True)
+
+    final_dec_rows: list[tuple[Any, ...]] = []
+    for row_tup in dec_rows.values():
+        ap_p, nm_p, met_p = cached_meta.get(row_tup[8], ("", "", ""))
+        final_dec_rows.append((*row_tup, ap_p, nm_p, met_p))
+
     conn.execute("DELETE FROM jutep_declaraciones;")
     conn.executemany(
         """
         INSERT OR IGNORE INTO jutep_declaraciones(
             nombre, cargo, organismo, categoria, anio, tipo_declaracion,
-            titulo_pagina, url_pagina, url_pdf
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            titulo_pagina, url_pagina, url_pdf, apellidos_pdf, nombres_pdf, metodo_extraccion
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """,
-        list(dec_rows.values()),
+        final_dec_rows,
     )
     conn.commit()
     rebuild_jutep_fts(conn)
-    print(f"  [OK] jutep_declaraciones: {len(dec_rows)} PDFs indexed", flush=True)
+    print(f"  [OK] jutep_declaraciones: {len(final_dec_rows)} PDFs indexed", flush=True)
 
     # 2. Omisos & Candidatos en incumplimiento CSVs from CKAN
     omiso_rows: list[tuple[Any, ...]] = []
@@ -1709,21 +2695,7 @@ def ingest_jutep(conn) -> dict[str, int]:
         try:
             raw = _http_get_bytes(csv_url, timeout=30)
             rows = _decode_msp_csv(raw)
-            for r in rows:
-                vals = list(r.values())
-                nombre = (
-                    r.get("Nombre") or r.get("Nombres") or r.get("Apellido y Nombre")
-                    or r.get("Nombre y Apellido") or r.get("Funcionario") or r.get("Candidato")
-                    or (f"{r.get('Apellidos','')} {r.get('Nombres','')}".strip())
-                    or (vals[0] if vals else "")
-                ).strip()
-                if not nombre:
-                    continue
-                org = (r.get("Organismo") or r.get("Partido") or r.get("Lema") or r.get("Inciso") or (vals[1] if len(vals) > 1 else "")).strip()
-                cargo = (r.get("Cargo") or r.get("Departamento") or (vals[2] if len(vals) > 2 else "")).strip()
-                anio = (r.get("Año") or r.get("Ao") or r.get("Fecha") or r.get("Resolución") or "").strip()
-                det = " · ".join(f"{k}: {v}" for k, v in list(r.items())[:6] if v)[:300]
-                omiso_rows.append((tipo_lista, nombre[:180], org[:180], cargo[:160], anio[:40], det, src_url))
+            omiso_rows.extend(parse_jutep_omisos_rows(tipo_lista, rows, src_url))
         except Exception as exc:
             print(f"  [WARN] JUTEP CSV {tipo_lista} failed: {exc}", flush=True)
 
@@ -1732,8 +2704,9 @@ def ingest_jutep(conn) -> dict[str, int]:
         conn.executemany(
             """
             INSERT INTO jutep_omisos(
-                tipo_lista, nombre, organismo_o_partido, cargo_o_departamento, anio, detalle, url_fuente
-            ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                tipo_lista, nombre, apellido, organismo_o_partido, cargo_o_departamento,
+                anio, fecha_omision, detalle, ci_masked, ci_hash, url_fuente
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
             omiso_rows,
         )
@@ -1741,7 +2714,7 @@ def ingest_jutep(conn) -> dict[str, int]:
     else:
         print("  [WARN] jutep_omisos returned 0 rows — keeping previous data", flush=True)
     print(f"  [OK] jutep_omisos: {len(omiso_rows)} rows indexed", flush=True)
-    return {"jutep_declaraciones": len(dec_rows), "jutep_omisos": len(omiso_rows)}
+    return {"jutep_declaraciones": len(final_dec_rows), "jutep_omisos": len(omiso_rows)}
 
 
 def main() -> None:
@@ -1784,6 +2757,10 @@ def main() -> None:
             ingest_salud_msp(conn)
         if not only or "compras" in only:
             ingest_compras_estatales(conn)
+        if not only or "rupe" in only:
+            ingest_rupe(conn)
+        if not only or "uaip" in only:
+            ingest_uaip_reservas(conn)
         if not only or "jutep" in only:
             ingest_jutep(conn)
 

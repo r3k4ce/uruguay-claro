@@ -28,6 +28,10 @@ try:
 except ImportError:  # pragma: no cover
     np = None  # type: ignore
 
+from env_loader import load_dotenv
+
+load_dotenv()
+
 from db import get_conn, get_db_file_signature, init_db
 
 OPENROUTER_EMBED_URL = "https://openrouter.ai/api/v1/embeddings"

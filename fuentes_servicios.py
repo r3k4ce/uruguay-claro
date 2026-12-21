@@ -158,7 +158,19 @@ def search_rupe_live(
     limit: int = 12,
     conn: Any = None,
 ) -> dict[str, Any]:
-    """Search live RUPE 2026 state suppliers and cross-reference ARCE 2026 awards."""
+    """Search live RUPE 2026 state suppliers and cross-reference ARCE 2026 awards strictly by currency."""
+    from entity_ids import classify_provider_id, is_ci_query
+
+    if is_ci_query(query) or is_ci_query(rut):
+        return {
+            "fuente": "ARCE — Registro Único de Proveedores del Estado (RUPE)",
+            "blocked_privacy": True,
+            "aviso": "Por protección de datos personales (Ley 18.331) no se permiten búsquedas por Cédula de Identidad.",
+            "total_coincidentes": 0,
+            "proveedores": [],
+            "url_fuente": f"https://catalogodatos.gub.uy/dataset/{_RUPE_PKG}",
+        }
+
     lim = max(1, min(int(limit or 12), 25))
     rid, period_label = _resolve_latest_rupe_rid()
 
@@ -186,7 +198,7 @@ def search_rupe_live(
             "url_fuente": f"https://catalogodatos.gub.uy/dataset/{_RUPE_PKG}",
         }
 
-    # Optional cross-reference with local ARCE 2026 awards
+    # Optional cross-reference with local ARCE 2026 awards (prefer normalized compras_adjudicaciones)
     own_conn = None
     db_conn = conn
     if db_conn is None:
@@ -197,13 +209,24 @@ def search_rupe_live(
         except Exception:
             db_conn = None
 
+    has_cadj = False
+    if db_conn is not None:
+        try:
+            cnt_row = db_conn.execute("SELECT COUNT(*) FROM compras_adjudicaciones").fetchone()
+            has_cadj = bool(cnt_row and int(cnt_row[0]) > 0)
+        except Exception:
+            has_cadj = False
+
     proveedores: list[dict[str, Any]] = []
     try:
         for idx, rec in enumerate(records[:lim]):
-            ident = str(rec.get("identificacion_prov") or "").strip()
+            ident_raw = str(rec.get("identificacion_prov") or "").strip()
+            id_info = classify_provider_id(ident_raw)
+            display_id = id_info["id_masked"] if id_info["id_tipo"] == "CI_UY" else (id_info["rut_12"] or id_info["id_clean"])
             denom = str(rec.get("denominacion_social_prov") or "").strip()
             item: dict[str, Any] = {
-                "rut_o_id": ident,
+                "rut_o_id": display_id,
+                "id_tipo": id_info["id_tipo"],
                 "nombre": denom,
                 "pais": str(rec.get("pais_prov") or "").strip(),
                 "domicilio": str(rec.get("domicilio_fiscal") or "").strip(),
@@ -211,22 +234,48 @@ def search_rupe_live(
                 "departamento": str(rec.get("departamento_prov") or "").strip(),
                 "estado": str(rec.get("estado_prov") or "").strip(),
             }
-            if db_conn is not None and idx < 6 and (ident or len(denom) >= 4):
+            if db_conn is not None and idx < 6 and id_info["id_tipo"] == "RUT_UY":
+                rut_val = id_info["rut_12"]
                 try:
-                    row = None
-                    if ident:
-                        row = db_conn.execute(
-                            "SELECT COUNT(*) AS cnt, COALESCE(SUM(monto_uyu), 0) AS tot FROM compras_estatales WHERE proveedor_id = ? OR proveedor_id LIKE ?",
-                            (ident, f"%{ident}%"),
+                    if has_cadj:
+                        cur_rows = db_conn.execute(
+                            """
+                            SELECT COALESCE(NULLIF(UPPER(TRIM(moneda)), ''), 'UYU') AS cur,
+                                   COUNT(*) AS cnt,
+                                   ROUND(SUM(COALESCE(monto, 0)), 2) AS tot
+                            FROM compras_adjudicaciones
+                            WHERE proveedor_id_raw = ? AND is_amount_anomaly = 0
+                            GROUP BY cur
+                            """,
+                            (rut_val,),
+                        ).fetchall()
+                        anom_row = db_conn.execute(
+                            "SELECT COUNT(*) FROM compras_adjudicaciones WHERE proveedor_id_raw = ? AND is_amount_anomaly = 1",
+                            (rut_val,),
                         ).fetchone()
-                    if (not row or int(row["cnt"] or 0) == 0) and len(denom) >= 5:
-                        row = db_conn.execute(
-                            "SELECT COUNT(*) AS cnt, COALESCE(SUM(monto_uyu), 0) AS tot FROM compras_estatales WHERE NORM(proveedor) LIKE ?",
-                            (f"%{_norm(denom)[:30]}%",),
-                        ).fetchone()
-                    if row and int(row["cnt"] or 0) > 0:
-                        item["compras_2026_count"] = int(row["cnt"])
-                        item["compras_2026_total_uyu"] = round(float(row["tot"] or 0), 2)
+                        tot_by_cur = {str(r["cur"]): round(float(r["tot"] or 0), 2) for r in cur_rows}
+                        tot_cnt = sum(int(r["cnt"] or 0) for r in cur_rows)
+                        if tot_cnt > 0 or (anom_row and int(anom_row[0]) > 0):
+                            item["compras_2026_count"] = tot_cnt
+                            item["totales_por_moneda"] = tot_by_cur
+                            item["anomalias_excluidas_count"] = int(anom_row[0]) if anom_row else 0
+                    else:
+                        cur_rows = db_conn.execute(
+                            """
+                            SELECT COALESCE(NULLIF(UPPER(TRIM(moneda)), ''), 'UYU') AS cur,
+                                   COUNT(*) AS cnt,
+                                   ROUND(SUM(COALESCE(monto, 0)), 2) AS tot
+                            FROM compras_estatales
+                            WHERE rut_proveedor = ?
+                            GROUP BY cur
+                            """,
+                            (rut_val,),
+                        ).fetchall()
+                        if cur_rows:
+                            item["compras_2026_count"] = sum(int(r["cnt"] or 0) for r in cur_rows)
+                            item["totales_por_moneda"] = {
+                                str(r["cur"]): round(float(r["tot"] or 0), 2) for r in cur_rows
+                            }
                 except Exception:
                     pass
             proveedores.append(item)

@@ -110,6 +110,11 @@
   };
 
   const MORE_VIEWS = new Set([
+    "semana",
+    "calculadoras",
+    "leyes",
+    "presupuesto",
+    "parlamento",
     "digesto",
     "salarios",
     "consumidor",
@@ -452,7 +457,7 @@
   function updateTopbarNewVisibility() {
     const btn = $("#btn-topbar-new");
     if (!btn) return;
-    btn.hidden = state.view === "asistente" && !getActiveThread();
+    btn.hidden = state.view === "hub" || (state.view === "asistente" && !getActiveThread());
   }
 
   function placeComposer(inThread) {
@@ -582,6 +587,7 @@
     $$(".view-pane").forEach((p) => p.classList.toggle("is-active", p.id === `view-${viewName}`));
     const moreBtn = $("#btn-topbar-more");
     if (moreBtn) moreBtn.classList.toggle("is-active", MORE_VIEWS.has(viewName));
+    window.dispatchEvent(new CustomEvent("uc:view-change", { detail: { view: viewName } }));
     closeDrawer();
     closeScopeMenu();
     closeTopbarMore();
@@ -5858,10 +5864,19 @@
     $("#btn-close-drawer")?.addEventListener("click", closeDrawer);
     $("#drawer-backdrop")?.addEventListener("click", closeDrawer);
 
-    // Brand / new thread
-    $("#brand-home")?.addEventListener("click", startNewThread);
-    $("#btn-topbar-brand")?.addEventListener("click", startNewThread);
-    $("#btn-mobile-brand")?.addEventListener("click", startNewThread);
+    // Brand / new thread (brand returns to Hub home when available)
+    const goHubHome = () => {
+      closeDrawer();
+      if (window.__ucHub && typeof window.__ucHub.goHome === "function") {
+        window.__ucHub.goHome();
+      } else {
+        startNewThread();
+      }
+    };
+    window.__ucSwitchView = switchView;
+    $("#brand-home")?.addEventListener("click", goHubHome);
+    $("#btn-topbar-brand")?.addEventListener("click", goHubHome);
+    $("#btn-mobile-brand")?.addEventListener("click", goHubHome);
     $("#btn-new-thread")?.addEventListener("click", startNewThread);
     $("#btn-topbar-new")?.addEventListener("click", startNewThread);
     $("#btn-mobile-new")?.addEventListener("click", startNewThread);

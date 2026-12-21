@@ -26,6 +26,10 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from env_loader import load_dotenv
+
+load_dotenv()
+
 from db import (
     IS_READONLY_DB,
     PRESUPUESTO_GASTOS_SOURCE_URL,
@@ -1563,5 +1567,260 @@ def temas_novedades_endpoint(req: TopicsWatchRequest) -> dict[str, Any]:
         "actualizado_en": semana.get("actualizado_en") or datetime.now(timezone.utc).isoformat(),
         "temas": out_temas,
     }
+
+
+# ==============================================================================
+# Hub Determinista de Datos Públicos (Fase 1) — API & SPA deep-links
+# ==============================================================================
+
+import hub_queries  # noqa: E402
+
+
+@app.get("/api/hub/overview")
+def hub_overview_endpoint(anio: int | None = Query(default=None)) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        return hub_queries.get_hub_overview(conn, anio=anio)
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/route")
+def hub_route_endpoint(q: str = Query(default="", max_length=240)) -> dict[str, Any]:
+    import hub_router
+
+    conn = get_conn()
+    try:
+        return hub_router.route_natural_question(conn, q)
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/search")
+def hub_search_endpoint(
+    q: str = Query(default="", max_length=160),
+    type: str = Query(default="all"),
+    limit: int = Query(default=12, ge=1, le=25),
+) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        return hub_queries.search_hub(conn, q=q, entity_type=type, limit=limit)
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/organismos")
+def hub_organismos_endpoint(
+    clasificacion: str = Query(default=""),
+    q: str = Query(default=""),
+    include_ues: bool = Query(default=False),
+    sort: str = Query(default="compras"),
+    limit: int = Query(default=50, ge=1, le=150),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        return hub_queries.list_organismos(
+            conn,
+            clasificacion=clasificacion,
+            q=q,
+            include_ues=include_ues,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/organismo/{slug}")
+def hub_organismo_detail_endpoint(slug: str, anio: int | None = Query(default=None)) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        data = hub_queries.get_organismo_profile(conn, slug, anio=anio)
+        if not data:
+            raise HTTPException(status_code=404, detail="Organismo o Unidad Ejecutora no encontrada.")
+        return data
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/organismo/{slug}/tcr")
+def hub_organismo_tcr_endpoint(slug: str) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        ent = conn.execute(
+            "SELECT canonical_name, short_name FROM entities WHERE slug = ? AND entity_type IN ('organismo', 'ue')",
+            (slug,),
+        ).fetchone()
+        if not ent:
+            raise HTTPException(status_code=404, detail="Organismo no encontrado.")
+        org_name = str(ent["canonical_name"])
+    finally:
+        conn.close()
+
+    try:
+        from fuentes_institucionales import search_tcr_live
+
+        res = search_tcr_live(organismo=org_name, limit=6)
+        items = res.get("items") or []
+        return {
+            "disponible": True,
+            "items": items[:6],
+            "fuente": "Tribunal de Cuentas de la República (en vivo, últimos 90 días)",
+            "url_fuente": "https://www.gub.uy/tribunal-cuentas/",
+        }
+    except Exception as exc:
+        return {
+            "disponible": False,
+            "items": [],
+            "motivo_brecha": f"No se pudo consultar el portal del TCR en vivo: {exc}",
+            "url_fuente": "https://www.gub.uy/tribunal-cuentas/",
+        }
+
+
+@app.get("/api/hub/proveedores")
+def hub_proveedores_endpoint(
+    q: str = Query(default=""),
+    departamento: str = Query(default=""),
+    estado: str = Query(default=""),
+    moneda: str = Query(default="UYU"),
+    anio: int | None = Query(default=None),
+    sort: str = Query(default="monto"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        return hub_queries.list_proveedores(
+            conn,
+            q=q,
+            departamento=departamento,
+            estado=estado,
+            moneda=moneda,
+            anio=anio,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/proveedor/{rut}")
+def hub_proveedor_detail_endpoint(rut: str, anio: int | None = Query(default=None)) -> dict[str, Any]:
+    from entity_ids import is_ci_query
+
+    if is_ci_query(rut):
+        raise HTTPException(
+            status_code=400,
+            detail="Por protección de datos personales (Ley 18.331) no se permiten fichas ni búsquedas por Cédula de Identidad.",
+        )
+    conn = get_conn()
+    try:
+        data = hub_queries.get_proveedor_profile(conn, rut, anio=anio)
+        if not data:
+            raise HTTPException(status_code=404, detail="Proveedor no encontrado.")
+        return data
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/personas")
+def hub_personas_endpoint(
+    partido: str = Query(default=""),
+    departamento: str = Query(default=""),
+    camara: str = Query(default=""),
+    q: str = Query(default=""),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        return hub_queries.list_personas(
+            conn,
+            partido=partido,
+            departamento=departamento,
+            camara=camara,
+            q=q,
+            limit=limit,
+            offset=offset,
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/jutep")
+def hub_jutep_endpoint(
+    tab: str = Query(default="declaraciones"),
+    q: str = Query(default="", max_length=160),
+    anio: str = Query(default=""),
+    tipo: str = Query(default=""),
+    limit: int = Query(default=40, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        return hub_queries.search_jutep_hub(
+            conn,
+            tab=tab,
+            q=q,
+            anio=anio,
+            tipo=tipo,
+            limit=limit,
+            offset=offset,
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/api/hub/persona/{slug}")
+def hub_persona_detail_endpoint(slug: str) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        data = hub_queries.get_persona_profile(conn, slug)
+        if not data:
+            raise HTTPException(status_code=404, detail="Legislador no encontrado.")
+        return data
+    finally:
+        conn.close()
+
+
+class HubPdfSummaryRequest(BaseModel):
+    url_pdf: str = Field(..., min_length=10, max_length=700)
+    titulo: str = Field(default="", max_length=240)
+    contexto: str = Field(default="", max_length=320)
+
+
+@app.post("/api/hub/pdf/resumir")
+def hub_pdf_resumir_endpoint(req: HubPdfSummaryRequest) -> dict[str, Any]:
+    import hub_pdf
+
+    try:
+        return hub_pdf.summarize_official_pdf(
+            url=req.url_pdf,
+            title=req.titulo,
+            context=req.contexto,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"No se pudo leer el PDF oficial: {exc}")
+
+
+# SPA HTML deep-link routes
+@app.get("/organismos")
+@app.get("/organismo/{slug}")
+@app.get("/proveedores")
+@app.get("/proveedor/{rut}")
+@app.get("/personas")
+@app.get("/persona/{slug}")
+@app.get("/jutep")
+def serve_hub_spa(slug: str = "", rut: str = "") -> FileResponse:
+    index_path = STATIC_DIR / "index.html"
+    if not index_path.exists():
+        raise HTTPException(status_code=404, detail="Frontend no encontrado.")
+    return FileResponse(str(index_path))
+
 
 

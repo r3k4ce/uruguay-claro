@@ -36,6 +36,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from env_loader import load_dotenv
+
+load_dotenv()
+
 from db import DB_PATH, get_conn, get_sync_metadata, init_db
 import ingest
 
@@ -113,6 +117,30 @@ SYNC_SOURCES: "OrderedDict[str, dict[str, Any]]" = OrderedDict(
             },
         ),
         (
+            "rupe",
+            {
+                "tier": "weekly",
+                "interval_hours": 168.0,
+                "table": "rupe_proveedores",
+                "min_ratio": 0.70,
+                "label": "Proveedores del Estado (RUPE)",
+                "cadencia": "Semanal",
+                "fn": ingest.ingest_rupe,
+            },
+        ),
+        (
+            "uaip",
+            {
+                "tier": "weekly",
+                "interval_hours": 168.0,
+                "table": "uaip_reservas",
+                "min_ratio": 0.60,
+                "label": "Información Reservada (UAIP)",
+                "cadencia": "Semanal",
+                "fn": ingest.ingest_uaip_reservas,
+            },
+        ),
+        (
             "impo",
             {
                 "tier": "weekly",
@@ -146,6 +174,30 @@ SYNC_SOURCES: "OrderedDict[str, dict[str, Any]]" = OrderedDict(
                 "label": "Presupuesto Nacional y Puestos",
                 "cadencia": "Mensual",
                 "fn": _run_presupuesto,
+            },
+        ),
+        (
+            "fx_bcu",
+            {
+                "tier": "daily",
+                "interval_hours": 24.0,
+                "table": "fx_oficial_bcu",
+                "min_ratio": 0.50,
+                "label": "Cotizaciones oficiales BCU (USD/EUR/UI/UR)",
+                "cadencia": "Diaria",
+                "fn": ingest.ingest_fx_oficial_bcu,
+            },
+        ),
+        (
+            "ejecucion",
+            {
+                "tier": "monthly",
+                "interval_hours": 720.0,
+                "table": "presupuesto_ejecucion",
+                "min_ratio": 0.70,
+                "label": "Presupuesto Ejecutado (MEF RC2025)",
+                "cadencia": "Mensual",
+                "fn": ingest.ingest_presupuesto_ejecucion,
             },
         ),
     ]
@@ -562,6 +614,19 @@ def run_sync(
                     "rows_after": rows_after,
                     "duration_ms": duration_ms,
                 }
+
+        if any_updated:
+            c_res = get_conn(readonly=False, db_path=staging)
+            try:
+                import resolver
+
+                print("==> Rebuilding canonical entity layer (resolver.py)...", flush=True)
+                res_stats = resolver.resolve_entities(c_res)
+                print(f"  [OK] entity_resolver: {res_stats['detail']}", flush=True)
+            except Exception as exc:
+                print(f"  [WARN] entity_resolver failed: {exc}", flush=True)
+            finally:
+                c_res.close()
 
         if any_updated or any_recorded:
             print("==> Compacting, verifying quick_check, and swapping live DB...", flush=True)

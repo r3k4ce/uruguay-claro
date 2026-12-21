@@ -12,9 +12,19 @@ Asistente cívico y hub de transparencia e información pública de Uruguay. Cen
 
 2. **Configurar la clave de entorno**:
 
+   Copiá `.env.example` a `.env` y completá tu clave:
+
    ```bash
-   export OPENROUTER_API_KEY="tu_clave"
+   cp .env.example .env
    ```
+
+   Editá `.env` y definí:
+
+   ```dotenv
+   OPENROUTER_API_KEY=tu_clave
+   ```
+
+   La aplicación y los scripts cargan `.env` automáticamente al iniciar (las variables ya exportadas en la shell tienen prioridad).
 
 3. **Construir la base de datos local**:
 

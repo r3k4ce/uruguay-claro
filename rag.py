@@ -25,6 +25,10 @@ from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
+from env_loader import load_dotenv
+
+load_dotenv()
+
 from db import (
     PRESUPUESTO_GASTOS_SOURCE_URL,
     _norm_text,
