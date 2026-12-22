@@ -10,7 +10,6 @@ La rama `dev` organiza el repositorio siguiendo el perfil `web` de `reposeed` (`
 - `frontend/src/`: aplicación web React + TypeScript + Tailwind v4 (`eslint`, `tsc -b`, `vitest`, `vite build`).
 - `scripts/`: utilidades multiplataforma (`dev.py`, `check.py`, `fix.py`).
 - `data/`: base SQLite local (`uruguay_claro.db`, excluida de Git).
-- `static/`: copia de referencia de la UI anterior mientras se completan los Hitos 2 y 3 (sin montar por FastAPI).
 - `docs/superpowers/`: especificaciones y planes de diseño.
 
 > Nota sobre hooks: por decisión del proyecto, en `dev` no se incluyen `.github/workflows/`, `.pre-commit-config.yaml` ni la dependencia `pre-commit`.

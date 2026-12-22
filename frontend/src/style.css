@@ -44,7 +44,7 @@ select.input-modern {
   line-height: 40px;
 }
 
-/* Link-as-button resets so <a> matches <button> in static/index.html identically */
+/* Link-as-button resets so <a> matches <button> styling identically */
 a.topbar-link,
 a.topbar-brand,
 a.brand-btn,
