@@ -8,6 +8,7 @@ export interface OfficialDocRequest {
   title: string;
   kicker?: string;
   scope?: string;
+  text?: string;
 }
 
 function isPdfUrl(url: string): boolean {
@@ -117,13 +118,20 @@ export function OfficialDocModal({
     if (!request) {
       return;
     }
-    const pdf = isPdfUrl(request.url);
+    const inlineText = request.text;
+    const pdf = inlineText === undefined && isPdfUrl(request.url);
     let active = true;
     void Promise.resolve().then(() => {
       if (!active) {
         return;
       }
       setError("");
+      if (inlineText !== undefined) {
+        setMode("page");
+        setText(inlineText);
+        setLoading(false);
+        return;
+      }
       setText("");
       if (pdf) {
         setMode("pdf");
@@ -166,7 +174,7 @@ export function OfficialDocModal({
     return null;
   }
 
-  const pdf = isPdfUrl(request.url);
+  const pdf = request.text === undefined && isPdfUrl(request.url);
   const href = safeUrl(request.url);
 
   function togglePdfText(): void {

@@ -39,6 +39,11 @@ dialog::backdrop {
   justify-content: space-between;
 }
 
+/* Vertically center native <select> text inside 40px .input-modern boxes */
+select.input-modern {
+  line-height: 40px;
+}
+
 /* Link-as-button resets so <a> matches <button> in static/index.html identically */
 a.topbar-link,
 a.topbar-brand,

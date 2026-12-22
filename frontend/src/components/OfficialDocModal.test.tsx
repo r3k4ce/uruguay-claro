@@ -96,3 +96,23 @@ test("handles fetch error state, null request, and backdrop close", async () => 
   fireEvent.click(await screen.findByRole("button", { name: "Ver como texto" }));
   expect(await screen.findByText(/Error upstream|No se pudo/i)).toBeInTheDocument();
 });
+
+test("renders inline text directly without fetching", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+  render(
+    <OfficialDocModal
+      request={{
+        url: "https://bjn.poderjudicial.gub.uy/s1",
+        title: "Sentencia 123",
+        kicker: "SCJ",
+        text: "Primer considerando.\n\nSegundo considerando.",
+      }}
+      onClose={vi.fn()}
+      onAskAssistant={vi.fn()}
+    />,
+  );
+  expect(await screen.findByText("Primer considerando.")).toBeInTheDocument();
+  expect(screen.getByText("Segundo considerando.")).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+});

@@ -3,15 +3,25 @@ import { ApiError } from "./client";
 import {
   fetchCatalogoRecurso,
   fetchConcursoDetail,
+  fetchConsumidor,
+  fetchConsumidorEstablecimientos,
+  fetchDigestoVivo,
   fetchEconomia,
+  fetchFreshness,
+  fetchJurisprudencia,
   fetchNormaDetalle,
   fetchNormas,
   fetchOfficialDocView,
   fetchParametros,
   fetchParlamentoResumen,
   fetchPresupuestoResumen,
+  fetchRupe,
+  fetchSalariosConsejos,
   fetchSaludPrestadores,
   fetchSemana,
+  fetchServicios,
+  fetchTcr,
+  fetchUaip,
   generarEscrito,
   readOfficialDocText,
   runCalculo,
@@ -64,8 +74,18 @@ test("legacy API client calls expected URLs and surfaces ApiError detail", async
   });
   await fetchOfficialDocView("https://www.impo.com.uy/doc");
   await readOfficialDocText("https://www.gub.uy/doc.pdf", "salario");
+  await fetchDigestoVivo({ q: "alquiler", tipo: "leyes", nro: "14219", anio: "1974", articulo: "1" });
+  await fetchSalariosConsejos({ q: "comercio", grupo: 10 });
+  await fetchConsumidor("arroz");
+  await fetchConsumidorEstablecimientos("montevideo");
+  await fetchTcr({ q: "licitacion", organismo: "ANEP", soloUrgente: true });
+  await fetchUaip({ q: "plazos", tipo: "dictamen", incluirReservada: true });
+  await fetchJurisprudencia("despido", "Suprema Corte de Justicia");
+  await fetchServicios({ categoria: "clima", q: undefined });
+  await fetchRupe({ q: "ANTEL", estado: "ACTIVO" });
+  await fetchFreshness();
 
-  expect(fetchMock).toHaveBeenCalledTimes(21);
+  expect(fetchMock).toHaveBeenCalledTimes(31);
 
   vi.stubGlobal(
     "fetch",

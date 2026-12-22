@@ -179,11 +179,3 @@ export const TOOLS_CATALOG: ReadonlyArray<ToolCatalogItem> = [
     sourceNote: "Fuente: metadatos internos de sincronización de Uruguay Claro.",
   },
 ];
-
-export function getToolByRouteName(name: ToolRouteName): ToolCatalogItem {
-  const match = TOOLS_CATALOG.find((item) => item.routeName === name);
-  if (match) {
-    return match;
-  }
-  return TOOLS_CATALOG[0] as ToolCatalogItem;
-}

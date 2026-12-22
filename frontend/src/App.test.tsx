@@ -183,6 +183,9 @@ test("renders real Organismo, Proveedor (including HTTP 400 privacy block), and 
       if (url.startsWith("/api/presupuesto/resumen")) {
         return { ok: true, status: 200, json: async () => ({ areas: [{ grupo: "Educación", monto_uyu: 1000, porcentaje_total: 100 }] }) };
       }
+      if (url.startsWith("/api/impo/vivo")) {
+        return { ok: true, status: 200, json: async () => ({ tipo_norma: "Ley", nro_norma: "17250", anio_norma: 2000, nombre_norma: "Consumo", articulos: [] }) };
+      }
       if (url.startsWith("/api/hub/proveedor/41234567")) {
         return {
           ok: false,
@@ -239,8 +242,8 @@ test("renders real Organismo, Proveedor (including HTTP 400 privacy block), and 
 
   window.history.replaceState({}, "", "/digesto");
   const v6 = render(<App />);
-  expect(await screen.findByRole("heading", { name: /Digesto/i })).toBeInTheDocument();
-  expect(screen.getByText("Próxima oleada")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Digesto IMPO en vivo" })).toBeInTheDocument();
+  expect(await screen.findByText("Consumo")).toBeInTheDocument();
   v6.unmount();
 
   window.history.replaceState({}, "", "/asistente");

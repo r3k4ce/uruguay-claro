@@ -446,3 +446,281 @@ export function readOfficialDocText(
     body: JSON.stringify({ url, query }),
   });
 }
+
+/* ==================== WAVE 3C TYPES & HELPERS ==================== */
+
+export interface DigestoArticle {
+  nro_articulo?: string;
+  capitulo?: string;
+  titulo_articulo?: string;
+  texto?: string;
+  url_articulo?: string;
+  notas_vigencia?: string;
+}
+
+export interface DigestoResponse {
+  error?: string;
+  query?: string;
+  url_portal?: string;
+  tipo_norma?: string;
+  nro_norma?: string;
+  anio_norma?: string | number;
+  nombre_norma?: string;
+  leyenda?: string;
+  fecha_publicacion?: string;
+  url_oficial?: string;
+  referencias_norma?: string;
+  aviso?: string;
+  total_articulos?: number;
+  articulos?: DigestoArticle[];
+}
+
+export interface SalariosSubgrupo {
+  titulo: string;
+  url?: string;
+}
+
+export interface SalariosGrupo {
+  grupo: number;
+  titulo: string;
+  url?: string;
+  error?: string;
+  subgrupos?: SalariosSubgrupo[];
+  documentos?: SalariosSubgrupo[];
+}
+
+export interface SalariosResponse {
+  grupos_encontrados?: SalariosGrupo[];
+  detalle_grupos?: SalariosGrupo[];
+}
+
+export interface ConsumidorProducto {
+  nombre?: string;
+  producto?: string;
+  marca?: string;
+  especificacion?: string;
+}
+
+export interface ConsumidorNoticia {
+  titulo: string;
+  url?: string;
+}
+
+export interface ConsumidorResponse {
+  sipc?: {
+    total_productos_encontrados?: number;
+    total_establecimientos_sipc?: number;
+    productos?: ConsumidorProducto[];
+  };
+  noticias_mef?: ConsumidorNoticia[];
+}
+
+export interface TcrItem {
+  titulo: string;
+  fecha?: string;
+  es_pdf?: boolean;
+  url?: string;
+}
+
+export interface UaipItem {
+  tipo?: string;
+  titulo: string;
+  extracto?: string;
+  url?: string;
+}
+
+export interface UaipReservadaItem {
+  organismo?: string;
+  inciso?: string;
+  anio_informe?: string | number;
+  mes_informe?: string | number;
+  resolucion?: string;
+  contenido_tematico?: string;
+  reserva?: string;
+  comentarios?: string;
+}
+
+export interface UaipResponse {
+  items?: UaipItem[];
+  informacion_reservada?: UaipReservadaItem[];
+  total_reservada?: number;
+}
+
+export interface BjnSentencia {
+  sede?: string;
+  numero?: string;
+  fecha?: string;
+  tipo?: string;
+  materias?: string[];
+  importancia?: string;
+  tematizaciones?: string[];
+  extracto?: string;
+  texto_completo?: string;
+  url?: string;
+  ficha?: string;
+  procedimiento?: string;
+  firmantes?: string[];
+  truncado?: boolean;
+}
+
+export interface JurisprudenciaResponse {
+  error?: string;
+  total?: number;
+  total_aproximado?: boolean;
+  sentencias?: BjnSentencia[];
+}
+
+export interface RupeProveedor {
+  nombre?: string;
+  estado?: string;
+  rut_o_id?: string;
+  departamento?: string;
+  pais?: string;
+  domicilio?: string;
+  localidad?: string;
+  compras_2026_count?: number;
+  compras_2026_total_uyu?: number;
+}
+
+export interface RupeResponse {
+  error?: string;
+  total_coincidentes?: number;
+  corte?: string;
+  proveedores?: RupeProveedor[];
+}
+
+export interface FreshnessLiveItem {
+  fuente: string;
+}
+
+export interface FreshnessSyncItem {
+  fuente: string;
+  estado?: string;
+  registros?: number;
+  cadencia?: string;
+  ultima_actualizacion?: string;
+}
+
+export interface FreshnessResponse {
+  auto_sync?: {
+    enabled?: boolean;
+    ultimo_chequeo?: string;
+    intervalo_chequeo_min?: number;
+  };
+  compras_fecha_max?: string;
+  en_vivo?: FreshnessLiveItem[];
+  sincronizadas?: FreshnessSyncItem[];
+}
+
+function appendIf(params: URLSearchParams, key: string, val: string | number | boolean | undefined): void {
+  if (val !== undefined && val !== "" && val !== false) {
+    params.set(key, String(val));
+  }
+}
+
+export function fetchDigestoVivo(opts: {
+  q?: string;
+  tipo?: string;
+  nro?: string;
+  anio?: string;
+  articulo?: string;
+}): Promise<DigestoResponse> {
+  const params = new URLSearchParams();
+  appendIf(params, "q", opts.q);
+  appendIf(params, "tipo", opts.tipo);
+  appendIf(params, "nro", opts.nro);
+  appendIf(params, "anio", opts.anio);
+  appendIf(params, "articulo", opts.articulo);
+  return fetchJson(`/api/impo/vivo?${params.toString()}`);
+}
+
+export function fetchSalariosConsejos(opts: {
+  q?: string;
+  grupo?: number;
+  limit?: number;
+}): Promise<SalariosResponse> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 24) });
+  appendIf(params, "q", opts.q);
+  appendIf(params, "grupo", opts.grupo);
+  return fetchJson(`/api/mtss/consejos?${params.toString()}`);
+}
+
+export function fetchConsumidor(q = "", limit = 12): Promise<ConsumidorResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  appendIf(params, "q", q);
+  return fetchJson(`/api/consumidor?${params.toString()}`);
+}
+
+export function fetchConsumidorEstablecimientos(
+  q = "",
+  limit = 20,
+): Promise<CatalogResourceRows> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  appendIf(params, "q", q);
+  return fetchJson(`/api/consumidor/establecimientos?${params.toString()}`);
+}
+
+export function fetchTcr(opts: {
+  q?: string;
+  organismo?: string;
+  soloUrgente?: boolean;
+  limit?: number;
+}): Promise<{ items?: TcrItem[] }> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 15) });
+  appendIf(params, "q", opts.q);
+  appendIf(params, "organismo", opts.organismo);
+  if (opts.soloUrgente) {
+    params.set("solo_urgente", "true");
+  }
+  return fetchJson(`/api/tcr?${params.toString()}`);
+}
+
+export function fetchUaip(opts: {
+  q?: string;
+  tipo?: string;
+  incluirReservada?: boolean;
+  limit?: number;
+}): Promise<UaipResponse> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 12) });
+  appendIf(params, "q", opts.q);
+  appendIf(params, "tipo", opts.tipo);
+  if (opts.incluirReservada) {
+    params.set("incluir_reservada", "true");
+  }
+  return fetchJson(`/api/uaip?${params.toString()}`);
+}
+
+export function fetchJurisprudencia(
+  q: string,
+  sede = "",
+  limit = 8,
+): Promise<JurisprudenciaResponse> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  appendIf(params, "sede", sede);
+  return fetchJson(`/api/jurisprudencia?${params.toString()}`);
+}
+
+export function fetchServicios<T = Record<string, unknown>>(
+  query: Record<string, string | number | undefined>,
+): Promise<T> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    appendIf(params, k, v);
+  }
+  return fetchJson<T>(`/api/servicios?${params.toString()}`);
+}
+
+export function fetchRupe(opts: {
+  q?: string;
+  estado?: string;
+  limit?: number;
+}): Promise<RupeResponse> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 12) });
+  appendIf(params, "q", opts.q);
+  appendIf(params, "estado", opts.estado);
+  return fetchJson(`/api/rupe?${params.toString()}`);
+}
+
+export function fetchFreshness(): Promise<FreshnessResponse> {
+  return fetchJson("/api/freshness");
+}

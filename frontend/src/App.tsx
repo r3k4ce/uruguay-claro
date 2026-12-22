@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { fetchHealth, type HealthResponse } from "./api/client";
 import AppShell from "./components/AppShell";
 import { OfficialDocModal, type OfficialDocRequest } from "./components/OfficialDocModal";
@@ -7,9 +7,14 @@ import { PdfSummaryModal } from "./components/PdfSummaryModal";
 import { AsistentePage } from "./pages/AsistentePage";
 import { CalculadorasPage } from "./pages/CalculadorasPage";
 import { CatalogoPage } from "./pages/CatalogoPage";
+import { ConsumidorPage } from "./pages/ConsumidorPage";
+import { ControlPage } from "./pages/ControlPage";
+import { DigestoPage } from "./pages/DigestoPage";
 import { EscritosPage } from "./pages/EscritosPage";
+import { FuentesPage } from "./pages/FuentesPage";
 import { HerramientasPage } from "./pages/HerramientasPage";
 import { HomePage } from "./pages/HomePage";
+import { JurisprudenciaPage } from "./pages/JurisprudenciaPage";
 import { JutepPage } from "./pages/JutepPage";
 import { LeyesPage } from "./pages/LeyesPage";
 import { OrganismoPage } from "./pages/OrganismoPage";
@@ -20,8 +25,9 @@ import { PersonasPage } from "./pages/PersonasPage";
 import { PresupuestoPage } from "./pages/PresupuestoPage";
 import { ProveedorPage } from "./pages/ProveedorPage";
 import { ProveedoresPage } from "./pages/ProveedoresPage";
+import { SalariosPage } from "./pages/SalariosPage";
 import { SemanaPage } from "./pages/SemanaPage";
-import { ToolPlaceholderPage } from "./pages/ToolPlaceholderPage";
+import { ServiciosPage } from "./pages/ServiciosPage";
 import {
   buildAssistantHref,
   isToolRoute,
@@ -35,17 +41,7 @@ const OFFLINE_HEALTH: HealthResponse = {
   project: "uruguay-claro",
 };
 
-const WAVE_3B_ROUTES = new Set([
-  "semana",
-  "calculadoras",
-  "escritos",
-  "leyes",
-  "presupuesto",
-  "parlamento",
-  "catalogo",
-]);
-
-function Wave3bRouteView({
+function ToolRouteView({
   routeName,
   search,
   onNavigate,
@@ -56,23 +52,24 @@ function Wave3bRouteView({
   onNavigate: (to: string) => void;
   onOpenDoc: (req: OfficialDocRequest) => void;
 }) {
-  switch (routeName) {
-    case "leyes":
-      return <LeyesPage onNavigate={onNavigate} />;
-    case "presupuesto":
-      return <PresupuestoPage onNavigate={onNavigate} />;
-    case "catalogo":
-      return <CatalogoPage onNavigate={onNavigate} />;
-    case "parlamento":
-      return <ParlamentoPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />;
-    case "semana":
-      return <SemanaPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />;
-    case "escritos":
-      return <EscritosPage onNavigate={onNavigate} />;
-    case "calculadoras":
-    default:
-      return <CalculadorasPage search={search} onNavigate={onNavigate} />;
-  }
+  const routes: Record<string, () => ReactElement> = {
+    leyes: () => <LeyesPage onNavigate={onNavigate} />,
+    presupuesto: () => <PresupuestoPage onNavigate={onNavigate} />,
+    catalogo: () => <CatalogoPage onNavigate={onNavigate} />,
+    parlamento: () => <ParlamentoPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />,
+    semana: () => <SemanaPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />,
+    escritos: () => <EscritosPage onNavigate={onNavigate} />,
+    calculadoras: () => <CalculadorasPage search={search} onNavigate={onNavigate} />,
+    digesto: () => <DigestoPage onNavigate={onNavigate} />,
+    salarios: () => <SalariosPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />,
+    consumidor: () => <ConsumidorPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />,
+    control: () => <ControlPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />,
+    jurisprudencia: () => <JurisprudenciaPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />,
+    servicios: () => <ServiciosPage search={search} onNavigate={onNavigate} onOpenDoc={onOpenDoc} />,
+    fuentes: () => <FuentesPage onNavigate={onNavigate} />,
+  };
+  const render = routes[routeName];
+  return render ? render() : <CalculadorasPage search={search} onNavigate={onNavigate} />;
 }
 
 function HubEntityRouteView({
@@ -154,17 +151,14 @@ function HubRouteView({
   onOpenDoc: (req: OfficialDocRequest) => void;
 }) {
   if (isToolRoute(route)) {
-    if (WAVE_3B_ROUTES.has(route.name)) {
-      return (
-        <Wave3bRouteView
-          routeName={route.name}
-          search={search}
-          onNavigate={onNavigate}
-          onOpenDoc={onOpenDoc}
-        />
-      );
-    }
-    return <ToolPlaceholderPage routeName={route.name} onNavigate={onNavigate} />;
+    return (
+      <ToolRouteView
+        routeName={route.name}
+        search={search}
+        onNavigate={onNavigate}
+        onOpenDoc={onOpenDoc}
+      />
+    );
   }
   if (route.name === "herramientas") {
     return <HerramientasPage onNavigate={onNavigate} />;
@@ -215,11 +209,7 @@ export default function App() {
   }, []);
 
   const paneKind =
-    route.name === "asistente"
-      ? "asistente"
-      : isToolRoute(route) && WAVE_3B_ROUTES.has(route.name)
-        ? "explorer"
-        : "hub";
+    route.name === "asistente" ? "asistente" : isToolRoute(route) ? "explorer" : "hub";
   const activeToolHref = isToolRoute(route) ? `/${route.name}` : undefined;
 
   return (
