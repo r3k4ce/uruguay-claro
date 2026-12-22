@@ -21,6 +21,7 @@ dist/
 .pyright/
 .coverage
 coverage.xml
+coverage/
 htmlcov/
 
 # Builds
