@@ -10,8 +10,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from uruguay_claro_backend.api.chat import router as chat_router
 from uruguay_claro_backend.api.health import router as health_router
 from uruguay_claro_backend.api.hub import router as hub_router
+from uruguay_claro_backend.api.legacy_data import router as legacy_data_router
+from uruguay_claro_backend.api.legacy_live import router as legacy_live_router
+from uruguay_claro_backend.api.misc import router as misc_router
 from uruguay_claro_backend.config import get_frontend_dist_dir, load_project_env
 
 load_project_env()
@@ -38,6 +42,10 @@ def create_app(frontend_dist: Path | None = None) -> FastAPI:
     )
     application.include_router(health_router)
     application.include_router(hub_router)
+    application.include_router(legacy_data_router)
+    application.include_router(legacy_live_router)
+    application.include_router(chat_router)
+    application.include_router(misc_router)
 
     assets_dir = dist_dir / "assets"
     if assets_dir.is_dir():
