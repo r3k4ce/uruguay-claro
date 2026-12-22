@@ -15,6 +15,7 @@ from uruguay_claro_backend.api.deps import (
     persona_filters,
     proveedor_filters,
 )
+from uruguay_claro_backend.connectors.fuentes_institucionales import search_tcr_live
 from uruguay_claro_backend.core.entity_ids import is_ci_query
 from uruguay_claro_backend.hub.pdf_summary import summarize_official_pdf
 from uruguay_claro_backend.hub.queries import (
@@ -101,20 +102,39 @@ def hub_organismo_detail_endpoint(
 
 @router.get("/organismo/{slug}/tcr")
 def hub_organismo_tcr_endpoint(slug: str, conn: DbConn) -> dict[str, object]:
-    """Return TCR live observations gap notice (live connector wired in Wave 1b)."""
+    """Return live TCR observations for an organism, degrading gracefully on upstream errors."""
     ent = conn.execute(
         "SELECT canonical_name FROM entities WHERE slug = ? AND entity_type IN ('organismo', 'ue')",
         (slug.strip(),),
     ).fetchone()
     if ent is None:
         raise HTTPException(status_code=404, detail="Organismo no encontrado.")
+    org_name = str(ent["canonical_name"])
+    try:
+        res = search_tcr_live(organismo=org_name, limit=10)
+    except (OSError, ValueError, RuntimeError) as exc:
+        return {
+            "disponible": False,
+            "items": [],
+            "motivo_brecha": f"No se pudo consultar el Tribunal de Cuentas en vivo ({exc}).",
+            "url_fuente": URLS["tcr"],
+        }
+    items = res.get("items")
+    if not isinstance(items, list):
+        items = []
+    aviso = str(res.get("aviso") or "")
+    if aviso and not items:
+        return {
+            "disponible": False,
+            "items": [],
+            "motivo_brecha": aviso,
+            "url_fuente": str(res.get("url_fuente") or URLS["tcr"]),
+        }
     return {
-        "disponible": False,
-        "items": [],
-        "motivo_brecha": (
-            "El conector en vivo del Tribunal de Cuentas se reconecta en la Oleada 1b."
-        ),
-        "url_fuente": URLS["tcr"],
+        "disponible": True,
+        "items": items,
+        "necesita_complemento_web": bool(res.get("necesita_complemento_web")),
+        "url_fuente": str(res.get("url_fuente") or URLS["tcr"]),
     }
 
 

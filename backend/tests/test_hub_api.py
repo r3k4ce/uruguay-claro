@@ -90,11 +90,29 @@ def test_hub_api_endpoints_and_privacy(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert client.get("/api/hub/organismo/ministerio-de-salud-publica").status_code == 200
     assert client.get("/api/hub/organismo/no-existe").status_code == 404
 
-    tcr = client.get("/api/hub/organismo/ministerio-de-salud-publica/tcr")
+    with mock.patch(
+        "uruguay_claro_backend.api.hub.search_tcr_live",
+        return_value={
+            "items": [{"titulo": "Resolución TCR 1/2026", "url": "https://www.tcr.gub.uy/1.pdf"}],
+            "necesita_complemento_web": False,
+        },
+    ):
+        tcr = client.get("/api/hub/organismo/ministerio-de-salud-publica/tcr")
     assert tcr.status_code == 200
     tcr_body = _as_dict(tcr.json())
-    assert tcr_body["disponible"] is False
-    assert tcr_body["items"] == []
+    assert tcr_body["disponible"] is True
+    assert len(cast("list[object]", tcr_body["items"])) == 1
+
+    with mock.patch(
+        "uruguay_claro_backend.api.hub.search_tcr_live",
+        side_effect=OSError("tcr timeout"),
+    ):
+        tcr_err = client.get("/api/hub/organismo/ministerio-de-salud-publica/tcr")
+    assert tcr_err.status_code == 200
+    tcr_err_body = _as_dict(tcr_err.json())
+    assert tcr_err_body["disponible"] is False
+    assert tcr_err_body["items"] == []
+    assert "motivo_brecha" in tcr_err_body
     assert client.get("/api/hub/organismo/no-existe/tcr").status_code == 404
 
     provs = _as_dict(client.get("/api/hub/proveedores?moneda=UYU&anio=2025").json())

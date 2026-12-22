@@ -113,14 +113,13 @@ def _extract_pdf_bytes(data: bytes, max_chars: int) -> PdfReadResult:
     }
 
 
-def read_official_pdf(
+def fetch_official_pdf_bytes(
     url: str,
     *,
     timeout: float = 20.0,
     max_bytes: int = 20_000_000,
-    max_chars: int = 9000,
-) -> PdfReadResult:
-    """Download an official HTTPS PDF safely (validating redirects) and extract digital text."""
+) -> tuple[bytes, str]:
+    """Download raw bytes from an allowlisted official HTTPS PDF URL validating redirects."""
     clean = url.strip()
     if not is_allowed_official_url(clean):
         raise ValueError(_DISALLOWED_URL_MSG)
@@ -133,22 +132,29 @@ def read_official_pdf(
     except ValueError:
         raise
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        return {
-            "ok": False,
-            "paginas": 0,
-            "metodo_lectura": "error",
-            "sin_texto_extraible": True,
-            "texto": "",
-            "error": f"No se pudo descargar el PDF oficial ({type(exc).__name__}): {exc}",
-        }
+        return b"", f"No se pudo descargar el PDF oficial ({type(exc).__name__}): {exc}"
 
     if len(raw) > max_bytes:
+        return b"", "El PDF oficial supera el tamaño máximo permitido."
+    return raw, ""
+
+
+def read_official_pdf(
+    url: str,
+    *,
+    timeout: float = 20.0,
+    max_bytes: int = 20_000_000,
+    max_chars: int = 9000,
+) -> PdfReadResult:
+    """Download an official HTTPS PDF safely (validating redirects) and extract digital text."""
+    raw, err = fetch_official_pdf_bytes(url, timeout=timeout, max_bytes=max_bytes)
+    if err:
         return {
             "ok": False,
             "paginas": 0,
             "metodo_lectura": "error",
             "sin_texto_extraible": True,
             "texto": "",
-            "error": "El PDF oficial supera el tamaño máximo permitido.",
+            "error": err,
         }
     return _extract_pdf_bytes(raw, max_chars=max_chars)

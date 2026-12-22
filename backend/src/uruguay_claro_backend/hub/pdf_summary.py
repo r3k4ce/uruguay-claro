@@ -19,8 +19,10 @@ from typing import cast
 
 from uruguay_claro_backend.config import load_project_env
 from uruguay_claro_backend.core.entity_ids import mask_ci
+from uruguay_claro_backend.core.pdf_ocr import extract_pdf_text_via_ocr
 from uruguay_claro_backend.core.pdf_reader import (
     PdfReadResult,
+    fetch_official_pdf_bytes,
     is_allowed_official_url,
     read_official_pdf,
 )
@@ -167,6 +169,34 @@ def _build_scanned_response(base: dict[str, object], *, has_key: bool) -> dict[s
     }
 
 
+def _try_ocr_fallback(url: str, title: str) -> tuple[str, str]:
+    raw_bytes, dl_err = fetch_official_pdf_bytes(url, timeout=20.0, max_bytes=4_000_000)
+    if dl_err or not raw_bytes:
+        return "", ""
+    ocr_res = extract_pdf_text_via_ocr(raw_bytes, filename=title or "documento.pdf")
+    ocr_text = scrub_ci_from_text(ocr_res.get("texto", "").strip())
+    if len(ocr_text) < _MIN_EXTRACT_CHARS:
+        return "", ""
+    return ocr_text, ocr_res.get("metodo_lectura", "ocr_visual")
+
+
+def _extract_summary_text(
+    clean_url: str,
+    title: str,
+    pdf_res: PdfReadResult,
+    *,
+    has_key: bool,
+) -> tuple[str, str, bool]:
+    scrubbed = scrub_ci_from_text(pdf_res["texto"].strip())
+    metodo = pdf_res["metodo_lectura"]
+    needs_ocr = pdf_res["sin_texto_extraible"] or len(scrubbed) < _MIN_EXTRACT_CHARS
+    if needs_ocr and has_key:
+        ocr_text, ocr_method = _try_ocr_fallback(clean_url, title)
+        if ocr_text:
+            return ocr_text, ocr_method, False
+    return scrubbed, metodo, needs_ocr
+
+
 def summarize_official_pdf(
     url: str,
     title: str = "",
@@ -190,16 +220,21 @@ def summarize_official_pdf(
     if pdf_res["error"]:
         raise RuntimeError(pdf_res["error"])
 
-    scrubbed = scrub_ci_from_text(pdf_res["texto"].strip())
+    scrubbed, metodo, still_scanned = _extract_summary_text(
+        clean_url,
+        title,
+        pdf_res,
+        has_key=has_key,
+    )
     base: dict[str, object] = {
         "url_pdf": clean_url,
         "titulo": title.strip(),
         "paginas": pdf_res["paginas"],
-        "metodo_lectura": pdf_res["metodo_lectura"],
+        "metodo_lectura": metodo,
         "extracto_literal": scrubbed[:_MAX_EXCERPT_CHARS],
     }
 
-    if pdf_res["sin_texto_extraible"] or len(scrubbed) < _MIN_EXTRACT_CHARS:
+    if still_scanned:
         return _build_scanned_response(base, has_key=has_key)
 
     if not has_key:

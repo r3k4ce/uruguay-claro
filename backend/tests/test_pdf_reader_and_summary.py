@@ -286,3 +286,83 @@ def test_summarize_rejects_disallowed_url_and_handles_llm_error(
         )
     assert res["modo"] == "extracto_sin_ia"
     assert "OSError" in str(res["aviso"])
+
+
+def test_summarize_scanned_pdf_ocr_fallback_and_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clear_pdf_summary_cache()
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test-ocr")
+
+    def _scanned_reader(_url: str) -> PdfReadResult:
+        return {
+            "ok": True,
+            "paginas": 2,
+            "metodo_lectura": "sin_texto",
+            "sin_texto_extraible": True,
+            "texto": "",
+            "error": "",
+        }
+
+    captured: list[dict[str, Any]] = []
+
+    class _FakeResp:
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps({"choices": [{"message": {"content": "- Activos: $U 100"}}]}).encode(
+                "utf-8"
+            )
+
+    def _fake_urlopen(req: urllib.request.Request, timeout: float = 25) -> _FakeResp:
+        _ = timeout
+        assert isinstance(req.data, bytes)
+        captured.append(json.loads(req.data.decode("utf-8")))
+        return _FakeResp()
+
+    with (
+        mock.patch(
+            "uruguay_claro_backend.hub.pdf_summary.fetch_official_pdf_bytes",
+            return_value=(b"%PDF-1.4\n" + b"0" * 300, ""),
+        ),
+        mock.patch(
+            "uruguay_claro_backend.hub.pdf_summary.extract_pdf_text_via_ocr",
+            return_value={
+                "texto": "Apellidos: SILVA\nC.I. 4.162.485-3\nActivos totales $U 100",
+                "metodo_lectura": "ocr_visual",
+            },
+        ),
+        mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen),
+    ):
+        ok = summarize_official_pdf(
+            "https://www.gub.uy/junta-transparencia-etica-publica/sites/ocr-ok.pdf",
+            title="OCR OK",
+            reader=_scanned_reader,
+        )
+
+    assert ok["modo"] == "ia"
+    assert ok["metodo_lectura"] == "ocr_visual"
+    assert "4.162.485-3" not in str(ok["extracto_literal"])
+    assert "***2485-3" in json.dumps(captured[0])
+
+    clear_pdf_summary_cache()
+    with (
+        mock.patch(
+            "uruguay_claro_backend.hub.pdf_summary.fetch_official_pdf_bytes",
+            return_value=(b"%PDF-1.4\n" + b"0" * 300, ""),
+        ),
+        mock.patch(
+            "uruguay_claro_backend.hub.pdf_summary.extract_pdf_text_via_ocr",
+            return_value={"error": "ocr failed"},
+        ),
+    ):
+        fail = summarize_official_pdf(
+            "https://www.gub.uy/junta-transparencia-etica-publica/sites/ocr-fail.pdf",
+            title="OCR Fail",
+            reader=_scanned_reader,
+        )
+    assert fail["modo"] == "escaneado_sin_texto"
