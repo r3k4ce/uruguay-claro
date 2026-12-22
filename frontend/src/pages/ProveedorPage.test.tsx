@@ -119,6 +119,9 @@ test("ProveedorPage renders RUPE, multi-year ARCE, quarantine, FX toggle, year f
   // Navigate to organism
   fireEvent.click(screen.getAllByRole("link", { name: "MSP" })[0] as HTMLElement);
   expect(onNavigate).toHaveBeenCalledWith("/organismo/msp");
+
+  fireEvent.click(screen.getByRole("button", { name: "Explicar con Asistente IA" }));
+  expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^\/asistente\?q=/));
 });
 
 test("ProveedorPage renders HTTP 400 Ley 18.331 privacy block and HTTP 404 screen", async () => {

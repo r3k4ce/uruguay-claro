@@ -122,12 +122,66 @@ function ModalBody({ state }: { state: ModalState }) {
   return <SuccessBody data={state.data} />;
 }
 
+function ModalFooter({
+  href,
+  title,
+  requestUrl,
+  isSuccess,
+  onClose,
+  onAskAssistant,
+}: {
+  href: string;
+  title: string;
+  requestUrl?: string;
+  isSuccess: boolean;
+  onClose: () => void;
+  onAskAssistant?: (question: string) => void;
+}) {
+  const showAsk = Boolean(isSuccess && requestUrl && onAskAssistant);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+      >
+        Abrir PDF oficial ↗
+      </a>
+      <div className="flex flex-wrap items-center gap-2">
+        {showAsk ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onAskAssistant?.(`Analizá este documento oficial (${title}): ${requestUrl}`);
+            }}
+            className="inline-flex items-center rounded-full border border-cyan-300 bg-cyan-50 px-4 py-1.5 text-sm font-medium text-cyan-900 hover:bg-cyan-100"
+          >
+            Seguir en Asistente IA
+          </button>
+        ) : null}
+        <button
+          type="button"
+          autoFocus
+          onClick={onClose}
+          className="inline-flex items-center rounded-full border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
+        >
+          Cerrar
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PdfSummaryModal({
   request,
   onClose,
+  onAskAssistant,
 }: {
   request: PdfSummaryRequest | null;
   onClose: () => void;
+  onAskAssistant?: (question: string) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
@@ -259,24 +313,14 @@ export function PdfSummaryModal({
           <ModalBody state={state} />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Abrir PDF oficial ↗
-          </a>
-          <button
-            type="button"
-            autoFocus
-            onClick={() => dialogRef.current?.close()}
-            className="inline-flex items-center rounded-full border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
-          >
-            Cerrar
-          </button>
-        </div>
+        <ModalFooter
+          href={href}
+          title={title}
+          requestUrl={request?.url}
+          isSuccess={state.kind === "success"}
+          onClose={() => dialogRef.current?.close()}
+          onAskAssistant={onAskAssistant}
+        />
       </div>
     </dialog>
   );

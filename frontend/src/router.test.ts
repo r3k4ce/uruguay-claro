@@ -1,13 +1,19 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { parseHubRoute, routeToNavHref, useHubRouter } from "./router";
+import {
+  buildAssistantHref,
+  isToolRoute,
+  parseHubRoute,
+  routeToNavHref,
+  useHubRouter,
+} from "./router";
 
 afterEach(() => {
   window.history.replaceState({}, "", "/");
   vi.restoreAllMocks();
 });
 
-test("parseHubRoute parses all 8 Hub routes, trailing slashes, and encoded params", () => {
+test("parseHubRoute parses all 24 SPA routes, trailing slashes, and encoded params", () => {
   expect(parseHubRoute("/")).toEqual({ name: "home" });
   expect(parseHubRoute("/organismos/")).toEqual({ name: "organismos" });
   expect(parseHubRoute("/organismo/ministerio-de-salud%20publica")).toEqual({
@@ -22,11 +28,27 @@ test("parseHubRoute parses all 8 Hub routes, trailing slashes, and encoded param
   expect(parseHubRoute("/personas")).toEqual({ name: "personas" });
   expect(parseHubRoute("/persona/juan-perez")).toEqual({ name: "persona", slug: "juan-perez" });
   expect(parseHubRoute("/jutep")).toEqual({ name: "jutep" });
+  expect(parseHubRoute("/herramientas")).toEqual({ name: "herramientas" });
+  expect(parseHubRoute("/asistente/")).toEqual({ name: "asistente" });
+  expect(parseHubRoute("/semana")).toEqual({ name: "semana" });
+  expect(parseHubRoute("/calculadoras/")).toEqual({ name: "calculadoras" });
+  expect(parseHubRoute("/escritos")).toEqual({ name: "escritos" });
+  expect(parseHubRoute("/leyes")).toEqual({ name: "leyes" });
+  expect(parseHubRoute("/digesto")).toEqual({ name: "digesto" });
+  expect(parseHubRoute("/presupuesto")).toEqual({ name: "presupuesto" });
+  expect(parseHubRoute("/parlamento")).toEqual({ name: "parlamento" });
+  expect(parseHubRoute("/salarios")).toEqual({ name: "salarios" });
+  expect(parseHubRoute("/consumidor")).toEqual({ name: "consumidor" });
+  expect(parseHubRoute("/control")).toEqual({ name: "control" });
+  expect(parseHubRoute("/jurisprudencia")).toEqual({ name: "jurisprudencia" });
+  expect(parseHubRoute("/servicios")).toEqual({ name: "servicios" });
+  expect(parseHubRoute("/catalogo")).toEqual({ name: "catalogo" });
+  expect(parseHubRoute("/fuentes")).toEqual({ name: "fuentes" });
   expect(parseHubRoute("/ruta-inexistente")).toEqual({ name: "home" });
   expect(parseHubRoute("")).toEqual({ name: "home" });
 });
 
-test("routeToNavHref maps detail routes to their parent section nav link", () => {
+test("routeToNavHref maps detail and tool routes to their parent section nav link", () => {
   expect(routeToNavHref({ name: "home" })).toBe("/");
   expect(routeToNavHref({ name: "organismos" })).toBe("/organismos");
   expect(routeToNavHref({ name: "organismo", slug: "msp" })).toBe("/organismos");
@@ -35,6 +57,26 @@ test("routeToNavHref maps detail routes to their parent section nav link", () =>
   expect(routeToNavHref({ name: "personas" })).toBe("/personas");
   expect(routeToNavHref({ name: "persona", slug: "abc" })).toBe("/personas");
   expect(routeToNavHref({ name: "jutep" })).toBe("/jutep");
+  expect(routeToNavHref({ name: "asistente" })).toBe("/asistente");
+  expect(routeToNavHref({ name: "herramientas" })).toBe("/herramientas");
+  expect(routeToNavHref({ name: "calculadoras" })).toBe("/herramientas");
+  expect(routeToNavHref({ name: "fuentes" })).toBe("/herramientas");
+  expect(isToolRoute({ name: "calculadoras" })).toBe(true);
+  expect(isToolRoute({ name: "herramientas" })).toBe(false);
+  expect(isToolRoute({ name: "asistente" })).toBe(false);
+  expect(isToolRoute({ name: "organismo", slug: "msp" })).toBe(false);
+});
+
+test("buildAssistantHref encodes query and optional parameters cleanly", () => {
+  expect(buildAssistantHref("")).toBe("/asistente");
+  expect(buildAssistantHref("   ")).toBe("/asistente");
+  expect(buildAssistantHref("Presupuesto ASSE 2026")).toBe(
+    "/asistente?q=Presupuesto+ASSE+2026",
+  );
+  expect(buildAssistantHref("IRPF", { scope: "leyes", mode: "detallado" })).toBe(
+    "/asistente?q=IRPF&scope=leyes&mode=detallado",
+  );
+  expect(buildAssistantHref("   ", { scope: "compras" })).toBe("/asistente?scope=compras");
 });
 
 test("useHubRouter navigates with pushState, replaces URL, and reacts to popstate", () => {

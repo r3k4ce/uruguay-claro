@@ -100,12 +100,16 @@ def test_create_app_has_zero_route_collisions() -> None:
                 collisions.append(key)
             seen.add(key)
     assert collisions == []
-    assert len(seen) == 63
+    assert len(seen) == 79
     assert ("GET", "/api/hub/overview") in seen
     assert ("GET", "/api/health") in seen
     assert ("POST", "/api/chat") in seen
     assert ("POST", "/api/tts") in seen
     assert ("POST", "/api/admin/sync") in seen
+    assert ("GET", "/herramientas") in seen
+    assert ("GET", "/asistente") in seen
+    assert ("GET", "/calculadoras") in seen
+    assert ("GET", "/fuentes") in seen
 
 
 def test_chat_sync_stream_and_jobs(full_client: ApiClient) -> None:

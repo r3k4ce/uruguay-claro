@@ -8,6 +8,8 @@ const NAV_ITEMS = [
   { href: "/proveedores", label: "Proveedores" },
   { href: "/personas", label: "Personas" },
   { href: "/jutep", label: "JUTEP" },
+  { href: "/herramientas", label: "Herramientas" },
+  { href: "/asistente", label: "Asistente IA" },
 ] as const;
 
 interface AppShellProps {

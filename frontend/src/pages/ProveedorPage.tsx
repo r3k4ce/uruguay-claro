@@ -15,6 +15,7 @@ import {
   TraceFooter,
 } from "../components/ui";
 import { cleanText, fmtDate, fmtInt, fmtMoney, safeUrl, statusBadgeTone } from "../lib/format";
+import { buildAssistantHref } from "../router";
 
 interface FetchState {
   key: string;
@@ -282,6 +283,21 @@ function ProveedorHeader({
           Historial oficial de adjudicaciones ARCE {rangeLabel} desglosado por organismo y moneda
           original.
         </p>
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() =>
+              onNavigate(
+                buildAssistantHref(
+                  `Resumí el perfil oficial del proveedor ${id.canonical_name} (RUT ${id.rut}) a partir de sus datos RUPE y adjudicaciones en ARCE.`,
+                ),
+              )
+            }
+            className="rounded-full border border-cyan-300 bg-cyan-50 px-3.5 py-1.5 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
+          >
+            Explicar con Asistente IA
+          </button>
+        </div>
       </header>
     </>
   );

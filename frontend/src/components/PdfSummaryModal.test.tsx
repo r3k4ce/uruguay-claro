@@ -32,10 +32,12 @@ test("renders AI summary mode with bullets, badges, collapsed literal extract, a
   );
 
   const onClose = vi.fn();
+  const onAskAssistant = vi.fn();
   render(
     <PdfSummaryModal
       request={{ url: "https://www.gub.uy/ddjj.pdf", title: "DDJJ Demo", context: "MSP" }}
       onClose={onClose}
+      onAskAssistant={onAskAssistant}
     />,
   );
 
@@ -45,6 +47,8 @@ test("renders AI summary mode with bullets, badges, collapsed literal extract, a
   expect(dialog).toHaveAttribute("closedby", "any");
   expect(dialog).not.toHaveAttribute("role");
   expect(dialog).not.toHaveAttribute("aria-modal");
+  // Not visible while loading
+  expect(screen.queryByRole("button", { name: /Seguir en Asistente IA/i })).not.toBeInTheDocument();
 
   expect(await screen.findByText("Resumen IA")).toBeInTheDocument();
   expect(screen.getByText("3 pág.")).toBeInTheDocument();
@@ -57,13 +61,14 @@ test("renders AI summary mode with bullets, badges, collapsed literal extract, a
     "href",
     "https://www.gub.uy/ddjj.pdf",
   );
-  // Option A: no AI assistant follow-up button in Hito 2
-  expect(screen.queryByRole("button", { name: /Asistente IA/i })).not.toBeInTheDocument();
 
   const details = screen.getByText(/Ver texto literal extraído/i).closest("details");
   expect(details).not.toHaveAttribute("open");
 
-  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Seguir en Asistente IA" }));
+  expect(onAskAssistant).toHaveBeenCalledWith(
+    "Analizá este documento oficial (DDJJ Demo): https://www.gub.uy/ddjj.pdf",
+  );
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

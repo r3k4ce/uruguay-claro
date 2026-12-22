@@ -1,5 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 
+export type ToolRouteName =
+  | "semana"
+  | "calculadoras"
+  | "escritos"
+  | "leyes"
+  | "digesto"
+  | "presupuesto"
+  | "parlamento"
+  | "salarios"
+  | "consumidor"
+  | "control"
+  | "jurisprudencia"
+  | "servicios"
+  | "catalogo"
+  | "fuentes";
+
 export type HubRoute =
   | { name: "home" }
   | { name: "organismos" }
@@ -8,7 +24,10 @@ export type HubRoute =
   | { name: "proveedor"; rut: string }
   | { name: "personas" }
   | { name: "persona"; slug: string }
-  | { name: "jutep" };
+  | { name: "jutep" }
+  | { name: "herramientas" }
+  | { name: "asistente" }
+  | { name: ToolRouteName };
 
 export interface RouterState {
   route: HubRoute;
@@ -18,12 +37,45 @@ export interface RouterState {
   replaceUrl: (to: string) => void;
 }
 
+const TOOL_ROUTE_NAMES: ReadonlySet<string> = new Set<ToolRouteName>([
+  "semana",
+  "calculadoras",
+  "escritos",
+  "leyes",
+  "digesto",
+  "presupuesto",
+  "parlamento",
+  "salarios",
+  "consumidor",
+  "control",
+  "jurisprudencia",
+  "servicios",
+  "catalogo",
+  "fuentes",
+]);
+
 const STATIC_ROUTES = new Map<string, HubRoute>([
   ["/", { name: "home" }],
   ["/organismos", { name: "organismos" }],
   ["/proveedores", { name: "proveedores" }],
   ["/personas", { name: "personas" }],
   ["/jutep", { name: "jutep" }],
+  ["/herramientas", { name: "herramientas" }],
+  ["/asistente", { name: "asistente" }],
+  ["/semana", { name: "semana" }],
+  ["/calculadoras", { name: "calculadoras" }],
+  ["/escritos", { name: "escritos" }],
+  ["/leyes", { name: "leyes" }],
+  ["/digesto", { name: "digesto" }],
+  ["/presupuesto", { name: "presupuesto" }],
+  ["/parlamento", { name: "parlamento" }],
+  ["/salarios", { name: "salarios" }],
+  ["/consumidor", { name: "consumidor" }],
+  ["/control", { name: "control" }],
+  ["/jurisprudencia", { name: "jurisprudencia" }],
+  ["/servicios", { name: "servicios" }],
+  ["/catalogo", { name: "catalogo" }],
+  ["/fuentes", { name: "fuentes" }],
 ]);
 
 const DETAIL_PATTERNS: ReadonlyArray<{
@@ -34,6 +86,29 @@ const DETAIL_PATTERNS: ReadonlyArray<{
   { pattern: /^\/proveedor\/([^/]+)$/, build: (rut) => ({ name: "proveedor", rut }) },
   { pattern: /^\/persona\/([^/]+)$/, build: (slug) => ({ name: "persona", slug }) },
 ];
+
+export function isToolRoute(route: HubRoute): route is { name: ToolRouteName } {
+  return TOOL_ROUTE_NAMES.has(route.name);
+}
+
+export function buildAssistantHref(
+  question: string,
+  options?: { scope?: string; mode?: string },
+): string {
+  const params = new URLSearchParams();
+  const trimmed = question.trim();
+  if (trimmed) {
+    params.set("q", trimmed);
+  }
+  if (options?.scope) {
+    params.set("scope", options.scope);
+  }
+  if (options?.mode) {
+    params.set("mode", options.mode);
+  }
+  const qs = params.toString();
+  return qs ? `/asistente?${qs}` : "/asistente";
+}
 
 export function parseHubRoute(pathname: string): HubRoute {
   const normalized = pathname.replace(/\/+$/, "") || "/";
@@ -65,6 +140,10 @@ export function routeToNavHref(route: HubRoute): string {
       return "/personas";
     case "jutep":
       return "/jutep";
+    case "asistente":
+      return "/asistente";
+    default:
+      return "/herramientas";
   }
 }
 

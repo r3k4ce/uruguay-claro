@@ -29,6 +29,22 @@ _SPA_PATHS: tuple[str, ...] = (
     "/personas",
     "/persona/{slug}",
     "/jutep",
+    "/herramientas",
+    "/asistente",
+    "/semana",
+    "/calculadoras",
+    "/escritos",
+    "/leyes",
+    "/digesto",
+    "/presupuesto",
+    "/parlamento",
+    "/salarios",
+    "/consumidor",
+    "/control",
+    "/jurisprudencia",
+    "/servicios",
+    "/catalogo",
+    "/fuentes",
 )
 
 

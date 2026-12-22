@@ -219,6 +219,22 @@ test("renders real Organismo, Proveedor (including HTTP 400 privacy block), and 
   v2.unmount();
 
   window.history.replaceState({}, "", "/persona/ana-gomez");
-  render(<App />);
+  const v3 = render(<App />);
   expect(await screen.findByRole("heading", { name: "Ana Gómez Live" })).toBeInTheDocument();
+  v3.unmount();
+
+  window.history.replaceState({}, "", "/herramientas");
+  const v4 = render(<App />);
+  expect(await screen.findByRole("heading", { name: "Herramientas ciudadanas" })).toBeInTheDocument();
+  v4.unmount();
+
+  window.history.replaceState({}, "", "/calculadoras");
+  const v5 = render(<App />);
+  expect(await screen.findByRole("heading", { name: "Calculadoras Uruguay" })).toBeInTheDocument();
+  expect(screen.getByText("Próxima oleada")).toBeInTheDocument();
+  v5.unmount();
+
+  window.history.replaceState({}, "", "/asistente");
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Asistente IA" })).toBeInTheDocument();
 });

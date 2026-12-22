@@ -5,6 +5,7 @@ import { HubLink } from "../components/HubLink";
 import type { PdfSummaryRequest } from "../components/pdfModalContext";
 import { Badge, Breadcrumb, Notice, SectionCard } from "../components/ui";
 import { fmtInt } from "../lib/format";
+import { buildAssistantHref } from "../router";
 import { OrganismoBudgetSections } from "./organismo/OrganismoBudgetSections";
 import { OrganismoComprasSection } from "./organismo/OrganismoComprasSection";
 import { OrganismoControlSections } from "./organismo/OrganismoControlSections";
@@ -119,6 +120,21 @@ function OrganismoHeader({
             "Ficha unificada determinista con fuentes oficiales enlazadas."
           )}
         </p>
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() =>
+              onNavigate(
+                buildAssistantHref(
+                  `Explicame con citas oficiales qué hace ${id.canonical_name}, cuál es su presupuesto o alcance y qué compras o controles relevantes tiene.`,
+                ),
+              )
+            }
+            className="rounded-full border border-cyan-300 bg-cyan-50 px-3.5 py-1.5 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
+          >
+            Explicar con Asistente IA
+          </button>
+        </div>
       </header>
     </>
   );

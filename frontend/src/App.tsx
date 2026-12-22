@@ -3,6 +3,8 @@ import { fetchHealth, type HealthResponse } from "./api/client";
 import AppShell from "./components/AppShell";
 import type { PdfSummaryRequest } from "./components/pdfModalContext";
 import { PdfSummaryModal } from "./components/PdfSummaryModal";
+import { AsistentePage } from "./pages/AsistentePage";
+import { HerramientasPage } from "./pages/HerramientasPage";
 import { HomePage } from "./pages/HomePage";
 import { JutepPage } from "./pages/JutepPage";
 import { OrganismoPage } from "./pages/OrganismoPage";
@@ -11,21 +13,28 @@ import { PersonaPage } from "./pages/PersonaPage";
 import { PersonasPage } from "./pages/PersonasPage";
 import { ProveedorPage } from "./pages/ProveedorPage";
 import { ProveedoresPage } from "./pages/ProveedoresPage";
-import { routeToNavHref, useHubRouter, type HubRoute } from "./router";
+import { ToolPlaceholderPage } from "./pages/ToolPlaceholderPage";
+import {
+  buildAssistantHref,
+  isToolRoute,
+  routeToNavHref,
+  useHubRouter,
+  type HubRoute,
+} from "./router";
 
 const OFFLINE_HEALTH: HealthResponse = {
   status: "offline",
   project: "uruguay-claro",
 };
 
-function HubRouteView({
+function HubEntityRouteView({
   route,
   search,
   onNavigate,
   onReplaceUrl,
   onOpenPdfSummary,
 }: {
-  route: HubRoute;
+  route: Exclude<HubRoute, { name: "herramientas" | "asistente" }>;
   search: string;
   onNavigate: (to: string) => void;
   onReplaceUrl: (to: string) => void;
@@ -76,7 +85,49 @@ function HubRouteView({
           onOpenPdfSummary={onOpenPdfSummary}
         />
       );
+    default:
+      return <HomePage onNavigate={onNavigate} />;
   }
+}
+
+function HubRouteView({
+  route,
+  search,
+  onNavigate,
+  onReplaceUrl,
+  onOpenPdfSummary,
+}: {
+  route: HubRoute;
+  search: string;
+  onNavigate: (to: string) => void;
+  onReplaceUrl: (to: string) => void;
+  onOpenPdfSummary: (req: PdfSummaryRequest) => void;
+}) {
+  if (isToolRoute(route)) {
+    return <ToolPlaceholderPage routeName={route.name} onNavigate={onNavigate} />;
+  }
+  if (route.name === "herramientas") {
+    return <HerramientasPage onNavigate={onNavigate} />;
+  }
+  if (route.name === "asistente") {
+    return (
+      <AsistentePage
+        search={search}
+        onNavigate={onNavigate}
+        onReplaceUrl={onReplaceUrl}
+        onOpenPdfSummary={onOpenPdfSummary}
+      />
+    );
+  }
+  return (
+    <HubEntityRouteView
+      route={route}
+      search={search}
+      onNavigate={onNavigate}
+      onReplaceUrl={onReplaceUrl}
+      onOpenPdfSummary={onOpenPdfSummary}
+    />
+  );
 }
 
 export default function App() {
@@ -111,7 +162,11 @@ export default function App() {
         onReplaceUrl={replaceUrl}
         onOpenPdfSummary={setPdfRequest}
       />
-      <PdfSummaryModal request={pdfRequest} onClose={() => setPdfRequest(null)} />
+      <PdfSummaryModal
+        request={pdfRequest}
+        onClose={() => setPdfRequest(null)}
+        onAskAssistant={(question) => navigate(buildAssistantHref(question))}
+      />
     </AppShell>
   );
 }

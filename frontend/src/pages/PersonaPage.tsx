@@ -14,6 +14,7 @@ import {
   TraceFooter,
 } from "../components/ui";
 import { fmtDate, fmtInt, fmtMoney, fmtPartido, safeUrl, statusBadgeTone } from "../lib/format";
+import { buildAssistantHref } from "../router";
 
 interface FetchState {
   key: string;
@@ -326,6 +327,21 @@ function PersonaHeader({
           Nómina oficial: {id.nombre_oficial}
           {id.sustituciones ? ` · ${id.sustituciones}` : ""}
         </p>
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() =>
+              onNavigate(
+                buildAssistantHref(
+                  `Resumí la actividad pública registrada de ${id.canonical_name} (${id.camara}).`,
+                ),
+              )
+            }
+            className="rounded-full border border-cyan-300 bg-cyan-50 px-3.5 py-1.5 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
+          >
+            Explicar con Asistente IA
+          </button>
+        </div>
       </header>
     </>
   );

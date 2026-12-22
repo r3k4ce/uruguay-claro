@@ -113,6 +113,9 @@ test("PersonaPage renders Diputado profile and triggers Resumir PDF modal callba
 
   fireEvent.click(screen.getByRole("link", { name: "MSP (1)" }));
   expect(onNavigate).toHaveBeenCalledWith("/organismo/msp");
+
+  fireEvent.click(screen.getByRole("button", { name: "Explicar con Asistente IA" }));
+  expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^\/asistente\?q=/));
 });
 
 test("PersonaPage renders Senado gap states and 404 error view", async () => {

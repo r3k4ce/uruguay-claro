@@ -239,6 +239,10 @@ test("OrganismoPage renders all sections, expands UEs, handles FX toggle, lazy T
   const iaBtns = screen.getAllByRole("button", { name: "IA" });
   fireEvent.click(iaBtns[0] as HTMLElement);
   expect(onOpenPdfSummary).toHaveBeenCalledTimes(2);
+
+  // Reconnected AI CTA navigates to /asistente?q=...
+  fireEvent.click(screen.getByRole("button", { name: "Explicar con Asistente IA" }));
+  expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^\/asistente\?q=/));
 });
 
 test("OrganismoPage renders 404 screen on missing slug and handles TCR error gracefully", async () => {
