@@ -8,7 +8,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("submits a query, polls incremental events, renders citations, widgets, follow-ups, and opens PDF summary", async () => {
+test("submits a query, polls incremental events, opens sources drawer, widgets, follow-ups, and PDF summary", async () => {
   let pollCount = 0;
   const onNavigate = vi.fn();
   const onReplaceUrl = vi.fn();
@@ -85,18 +85,16 @@ test("submits a query, polls incremental events, renders citations, widgets, fol
     />,
   );
 
-  fireEvent.change(screen.getByLabelText("Tu consulta"), {
+  fireEvent.change(screen.getByLabelText("Escribí tu pregunta sobre Uruguay"), {
     target: { value: "¿Qué dice la ley?" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Enviar consulta" }));
 
   expect(await screen.findByText(/Respuesta final con cita/i)).toBeInTheDocument();
   expect(screen.getByText("$U 50.000")).toBeInTheDocument();
-  expect(screen.getByText(/2 hallazgos/)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("link", { name: /Sueldo líquido/i }));
-  expect(onNavigate).toHaveBeenCalledWith("/calculadoras");
-
+  // Expand sources chip to inspect citation and trigger Resumir IA
+  fireEvent.click(screen.getByRole("button", { name: /1 fuente oficial/i }));
   fireEvent.click(screen.getByRole("button", { name: "Resumir IA" }));
   expect(onOpenPdfSummary).toHaveBeenCalledWith({
     url: "https://www.gub.uy/informe.pdf",
@@ -104,15 +102,16 @@ test("submits a query, polls incremental events, renders citations, widgets, fol
     context: "Fuente citada en Asistente IA",
   });
 
-  // Follow-up chip launches another query
-  fireEvent.click(screen.getByRole("button", { name: "¿Cómo se calcula el IRPF?" }));
-  expect(
-    await screen.findByRole("heading", { name: "¿Cómo se calcula el IRPF?" }),
-  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: /Sueldo líquido/i }));
+  expect(onNavigate).toHaveBeenCalledWith("/calculadoras");
 
-  // Clear conversation
-  fireEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
-  expect(screen.getByText(/Preguntas sugeridas/i)).toBeInTheDocument();
+  // Follow-up chip launches another query
+  fireEvent.click(screen.getByRole("button", { name: /¿Cómo se calcula el IRPF\?/i }));
+  expect(await screen.findAllByText("¿Cómo se calcula el IRPF?")).not.toHaveLength(0);
+
+  // Close sources inspector drawer via close button
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar fuentes" }));
+  expect(document.getElementById("inspector-drawer")).toHaveAttribute("hidden");
 });
 
 test("auto-launches query from URL search once and replaces URL", async () => {
@@ -220,31 +219,35 @@ test("supports cancelling a running job and handling create/TTS errors cleanly",
     />,
   );
 
-  fireEvent.change(screen.getByLabelText("Tu consulta"), { target: { value: "Consulta larga" } });
-  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  fireEvent.change(screen.getByLabelText("Escribí tu pregunta sobre Uruguay"), {
+    target: { value: "Consulta larga" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar consulta" }));
 
-  const stopBtn = await screen.findByRole("button", { name: "Detener" });
+  const stopBtn = await screen.findByRole("button", { name: "Detener consulta" });
   fireEvent.click(stopBtn);
   await waitFor(() => {
     expect(cancelCalls).toContain("/api/chat/jobs/c1/cancel");
   });
 
-  // Trigger HTTP error from createChatJob
   mode = "fail";
-  fireEvent.change(screen.getByLabelText("Tu consulta"), { target: { value: "Fallo" } });
-  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  fireEvent.change(screen.getByLabelText("Escribí tu pregunta sobre Uruguay"), {
+    target: { value: "Fallo" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar consulta" }));
   expect(await screen.findByText("Servicio caído")).toBeInTheDocument();
 
-  // Trigger completed answer + TTS 503 error
   mode = "done";
-  fireEvent.change(screen.getByLabelText("Tu consulta"), { target: { value: "Audio" } });
-  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  fireEvent.change(screen.getByLabelText("Escribí tu pregunta sobre Uruguay"), {
+    target: { value: "Audio" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar consulta" }));
   expect(await screen.findByText("Texto para escuchar.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Escuchar" }));
   expect(await screen.findByText("TTS sin configurar")).toBeInTheDocument();
 });
 
-test("handles Enter submit, scope/mode/depth controls, round notes, and job error events", async () => {
+test("opens + scope popover, picks depth & scope chip, submits via Enter, and shows round notes/errors", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -280,14 +283,99 @@ test("handles Enter submit, scope/mode/depth controls, round notes, and job erro
     />,
   );
 
-  fireEvent.change(screen.getByLabelText("Alcance de fuentes"), { target: { value: "leyes" } });
-  fireEvent.change(screen.getByLabelText("Modo"), { target: { value: "detallado" } });
-  fireEvent.change(screen.getByLabelText("Profundidad"), { target: { value: "fondo" } });
-  const textarea = screen.getByLabelText("Tu consulta");
+  fireEvent.click(screen.getByRole("button", { name: "Filtrar fuentes" }));
+  expect(screen.getByRole("menu", { name: "Filtrar fuentes" })).toHaveClass("open-down");
+  fireEvent.click(screen.getByRole("button", { name: "A fondo" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Leyes" }));
+  expect(screen.getByRole("button", { name: /Leyes/i })).toBeInTheDocument();
+
+  const textarea = screen.getByLabelText("Escribí tu pregunta sobre Uruguay");
   fireEvent.change(textarea, { target: { value: "Pregunta con error" } });
   fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
 
   expect(await screen.findByText("Fallo del modelo")).toBeInTheDocument();
-  expect(screen.getByText("Nota de ronda 1")).toBeInTheDocument();
   expect(screen.getByText("42")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /0 pasos consultados/i }));
+  expect(screen.getByText("Nota de ronda 1")).toBeInTheDocument();
+});
+
+test("supports slash commands popover, keyboard navigation, and direct submit", async () => {
+  const onNavigate = vi.fn();
+  render(
+    <AsistentePage
+      search=""
+      onNavigate={onNavigate}
+      onReplaceUrl={vi.fn()}
+      onOpenPdfSummary={vi.fn()}
+    />,
+  );
+
+  const textarea = screen.getByLabelText("Escribí tu pregunta sobre Uruguay");
+  fireEvent.change(textarea, { target: { value: "/ley" } });
+  const listbox = screen.getByRole("listbox", { name: "Comandos rápidos" });
+  expect(listbox).not.toHaveAttribute("hidden");
+  fireEvent.keyDown(textarea, { key: "ArrowDown" });
+  fireEvent.keyDown(textarea, { key: "ArrowUp" });
+  fireEvent.keyDown(textarea, { key: "Escape" });
+  expect(listbox).toHaveAttribute("hidden");
+
+  fireEvent.change(textarea, { target: { value: "/calculadoras" } });
+  fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+  expect(onNavigate).toHaveBeenCalledWith("/calculadoras");
+
+  fireEvent.change(textarea, { target: { value: "/seguir OSE" } });
+  fireEvent.submit(textarea.closest("form") as HTMLFormElement);
+  expect(await screen.findByRole("button", { name: /^OSE/i })).toBeInTheDocument();
+
+  fireEvent.change(textarea, { target: { value: "/tema" } });
+  fireEvent.submit(textarea.closest("form") as HTMLFormElement);
+  expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  fireEvent.change(textarea, { target: { value: "/tema" } });
+  fireEvent.submit(textarea.closest("form") as HTMLFormElement);
+  expect(document.documentElement.getAttribute("data-theme")).toBeNull();
+});
+
+test("resumes stored thread via ?thread= and clears via ?new=", async () => {
+  const { upsertThread } = await import("../lib/assistantStorage");
+  const { createInitialTurn } = await import("./asistente/chatState");
+  upsertThread({
+    id: "saved-1",
+    title: "Consulta previa",
+    createdAt: 1,
+    updatedAt: 2,
+    turns: [
+      {
+        ...createInitialTurn({
+          id: "st1",
+          question: "¿Qué es el BPS?",
+          mode: "simple",
+          scope: "all",
+          depth: "auto",
+        }),
+        answer: "Banco de Previsión Social.",
+        streaming: false,
+      },
+    ],
+  });
+
+  const { rerender } = render(
+    <AsistentePage
+      search="?thread=saved-1"
+      onNavigate={vi.fn()}
+      onReplaceUrl={vi.fn()}
+      onOpenPdfSummary={vi.fn()}
+    />,
+  );
+  expect(await screen.findByText("Banco de Previsión Social.")).toBeInTheDocument();
+
+  rerender(
+    <AsistentePage
+      search="?new=123"
+      onNavigate={vi.fn()}
+      onReplaceUrl={vi.fn()}
+      onOpenPdfSummary={vi.fn()}
+    />,
+  );
+  expect(await screen.findByRole("heading", { name: "¿Qué querés saber hoy?" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Retomar: Consulta previa/i })).toBeInTheDocument();
 });

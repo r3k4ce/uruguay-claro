@@ -35,6 +35,9 @@ export interface ChatCitation {
   title: string;
   url: string;
   tipo?: string;
+  snippet?: string;
+  extracto?: string;
+  subtitulo?: string;
 }
 
 export interface ChatStep {

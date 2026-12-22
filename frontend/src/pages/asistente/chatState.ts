@@ -27,12 +27,46 @@ export const CHAT_SCOPES: ReadonlyArray<{ value: ChatScope; label: string }> = [
 
 const SCOPE_SET: ReadonlySet<string> = new Set(CHAT_SCOPES.map((s) => s.value));
 
-export const STARTER_PROMPTS: ReadonlyArray<string> = [
-  "¿Cómo funciona el control del Tribunal de Cuentas cuando el Estado insiste en un gasto?",
-  "Explicame cómo se calcula el IRPF sobre un sueldo nominal en Uruguay.",
-  "¿Qué diferencias hay entre una licitación pública y una compra directa por excepción?",
-  "¿Cómo presento un pedido de acceso a la información pública (Ley 18.381)?",
+export interface LandingStarter {
+  icon: "scales" | "bars" | "building";
+  label: string;
+  mobileLabel: string;
+  question: string;
+}
+
+export const LANDING_STARTERS: ReadonlyArray<LandingStarter> = [
+  {
+    icon: "scales",
+    label: "Por qué el Estado puede gastar igual ante observaciones del TCR",
+    mobileLabel: "Límites del TCR",
+    question:
+      "¿Por qué un organismo público puede gastar igual si el Tribunal de Cuentas observa el gasto?",
+  },
+  {
+    icon: "bars",
+    label: "Radiografía de compras directas y pedidos sin respuesta",
+    mobileLabel: "Compras y control",
+    question:
+      "Mostrame la radiografía de compras directas vs. licitaciones 2026 y qué organismos tienen más pedidos de informes sin responder",
+  },
+  {
+    icon: "building",
+    label: "Incentivos de partidos, listas y cargos de confianza",
+    mobileLabel: "Incentivos políticos",
+    question:
+      "¿Cómo funcionan las listas bloqueadas, el financiamiento estatal de partidos y los cargos de particular confianza en Uruguay?",
+  },
 ];
+
+export const DEPTH_OPTIONS: ReadonlyArray<{ value: ChatDepth; label: string }> = [
+  { value: "auto", label: "Auto" },
+  { value: "rapido", label: "Rápido" },
+  { value: "fondo", label: "A fondo" },
+];
+
+export function scopeLabel(scope: ChatScope): string {
+  return CHAT_SCOPES.find((item) => item.value === scope)?.label ?? "Todas las fuentes";
+}
 
 export interface ChatTurn {
   id: string;

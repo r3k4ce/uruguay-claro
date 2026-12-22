@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HealthResponse } from "../api/client";
-import { applyTheme, readInitialTheme, type ThemeMode } from "../lib/theme";
+import {
+  deleteThread,
+  loadThreads,
+  subscribeThreads,
+  type StoredThread,
+} from "../lib/assistantStorage";
+import {
+  applyTheme,
+  readInitialTheme,
+  subscribeTheme,
+  type ThemeMode,
+} from "../lib/theme";
 import { TOOLS_CATALOG } from "../lib/toolsCatalog";
 import {
   BrandMark,
@@ -10,19 +21,27 @@ import {
   NewThreadIcon,
   ThemeIcons,
 } from "./BrandMark";
+import { CommandPalette } from "./CommandPalette";
 import { HubLink } from "./HubLink";
+import { NavIcon } from "./NavIcons";
+import { ToastHost } from "./ToastHost";
+
+export type ShellPaneKind = "hub" | "asistente" | "explorer";
 
 const HUB_NAV_ITEMS = [
-  { href: "/", label: "Buscar" },
-  { href: "/organismos", label: "Organismos" },
-  { href: "/proveedores", label: "Proveedores" },
-  { href: "/personas", label: "Legisladores" },
-  { href: "/jutep", label: "JUTEP" },
+  { href: "/", label: "Buscar", sidebarLabel: "Buscar", icon: "home" },
+  { href: "/organismos", label: "Organismos", sidebarLabel: "Organismos", icon: "organismos" },
+  { href: "/proveedores", label: "Proveedores", sidebarLabel: "Proveedores", icon: "proveedores" },
+  { href: "/personas", label: "Legisladores", sidebarLabel: "Legisladores", icon: "personas" },
+  { href: "/jutep", label: "JUTEP", sidebarLabel: "JUTEP (DDJJ)", icon: "jutep" },
 ] as const;
+
+const SIDEBAR_MORE_ROUTES = new Set(["semana", "calculadoras"]);
 
 interface AppShellProps {
   health: HealthResponse | null;
   activeNavHref?: string;
+  paneKind?: ShellPaneKind;
   onNavigate?: (to: string) => void;
   children: ReactNode;
 }
@@ -32,6 +51,10 @@ function formatBackendStatus(health: HealthResponse | null): string {
     return "Backend: verificando...";
   }
   return `Backend: ${health.project} ${health.status}`;
+}
+
+function newThreadHref(): string {
+  return `/asistente?new=${Date.now()}`;
 }
 
 function TopbarMoreMenu({
@@ -85,15 +108,6 @@ function TopbarMoreMenu({
         <ChevronDownIcon />
       </button>
       <div className="topbar-more-menu" role="menu" aria-label="Más herramientas" hidden={!open}>
-        <HubLink
-          href="/herramientas"
-          role="menuitem"
-          onNavigate={handleSelect}
-          className="topbar-menu-item"
-        >
-          <span className="topbar-menu-title">Ver todas las herramientas</span>
-          <span className="topbar-menu-sub">Índice agrupado por categoría</span>
-        </HubLink>
         {TOOLS_CATALOG.map((tool) => (
           <HubLink
             key={tool.routeName}
@@ -102,10 +116,62 @@ function TopbarMoreMenu({
             onNavigate={handleSelect}
             className="topbar-menu-item"
           >
-            <span className="topbar-menu-title">{tool.title}</span>
-            <span className="topbar-menu-sub">{tool.subtitle.slice(0, 48)}</span>
+            <span className="topbar-menu-title">{tool.shortTitle}</span>
+            <span className="topbar-menu-sub">{tool.shortSub}</span>
           </HubLink>
         ))}
+        <HubLink
+          href="/herramientas"
+          role="menuitem"
+          onNavigate={handleSelect}
+          className="topbar-menu-item"
+        >
+          <span className="topbar-menu-title">Ver todas</span>
+          <span className="topbar-menu-sub">Índice por categoría</span>
+        </HubLink>
+      </div>
+    </div>
+  );
+}
+
+function SidebarHistoryList({
+  threads,
+  onSelectThread,
+  onDeleteThread,
+}: {
+  threads: StoredThread[];
+  onSelectThread: (id: string) => void;
+  onDeleteThread: (id: string) => void;
+}) {
+  return (
+    <div className="sidebar-history">
+      <div className="sidebar-section-title">Consultas recientes</div>
+      <div className="history-list" id="history-list">
+        {threads.length === 0 ? (
+          <p className="history-empty">Tus consultas recientes aparecen acá.</p>
+        ) : (
+          threads.map((thread) => (
+            <div key={thread.id} className="history-item">
+              <button
+                type="button"
+                className="history-item-btn"
+                title={thread.title}
+                onClick={() => onSelectThread(thread.id)}
+              >
+                {thread.title}
+              </button>
+              <button
+                type="button"
+                className="history-del"
+                title="Eliminar"
+                aria-label={`Eliminar consulta ${thread.title}`}
+                onClick={() => onDeleteThread(thread.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );
@@ -115,14 +181,18 @@ function SidebarDrawer({
   open,
   activeNavHref,
   statusText,
+  threads,
   onClose,
+  onOpenCmd,
   onNavigate,
   onToggleTheme,
 }: {
   open: boolean;
   activeNavHref: string;
   statusText: string;
+  threads: StoredThread[];
   onClose: () => void;
+  onOpenCmd: () => void;
   onNavigate?: (to: string) => void;
   onToggleTheme: () => void;
 }) {
@@ -130,6 +200,9 @@ function SidebarDrawer({
     onClose();
     onNavigate?.(to);
   }
+
+  const quickTools = TOOLS_CATALOG.filter((t) => SIDEBAR_MORE_ROUTES.has(t.routeName));
+  const exploreTools = TOOLS_CATALOG.filter((t) => !SIDEBAR_MORE_ROUTES.has(t.routeName));
 
   return (
     <>
@@ -145,10 +218,28 @@ function SidebarDrawer({
           </button>
         </div>
 
-        <HubLink href="/asistente" onNavigate={go} className="new-thread-btn">
+        <HubLink
+          href={newThreadHref()}
+          onNavigate={() => go(newThreadHref())}
+          className="new-thread-btn"
+        >
           <NewThreadIcon />
           <span>Nueva consulta</span>
         </HubLink>
+
+        <button
+          type="button"
+          className="cmd-trigger-btn"
+          title="Buscar (Ctrl/⌘ + K)"
+          onClick={() => {
+            onClose();
+            onOpenCmd();
+          }}
+        >
+          <NavIcon name="home" size={15} />
+          <span>Buscar…</span>
+          <kbd className="kbd-hint desktop-only-inline">⌘K</kbd>
+        </button>
 
         <div className="sidebar-scroll">
           <nav className="sidebar-nav" aria-label="Menú lateral">
@@ -160,7 +251,8 @@ function SidebarDrawer({
                 onNavigate={go}
                 className={`side-nav-item${activeNavHref === item.href ? " is-active" : ""}`}
               >
-                <span>{item.label}</span>
+                <NavIcon name={item.icon} />
+                <span>{item.sidebarLabel}</span>
               </HubLink>
             ))}
 
@@ -172,35 +264,36 @@ function SidebarDrawer({
               onNavigate={go}
               className={`side-nav-item${activeNavHref === "/asistente" ? " is-active" : ""}`}
             >
+              <NavIcon name="asistente" />
               <span>Asistente IA</span>
             </HubLink>
-            <HubLink
-              href="/herramientas"
-              onNavigate={go}
-              className={`side-nav-item${activeNavHref === "/herramientas" ? " is-active" : ""}`}
-            >
-              <span>Herramientas</span>
-            </HubLink>
-            {TOOLS_CATALOG.map((tool) => (
-              <HubLink
-                key={tool.routeName}
-                href={tool.href}
-                onNavigate={go}
-                className="side-nav-item"
-              >
-                <span>{tool.title}</span>
+            {quickTools.map((tool) => (
+              <HubLink key={tool.routeName} href={tool.href} onNavigate={go} className="side-nav-item">
+                <NavIcon name={tool.routeName} />
+                <span>{tool.shortTitle}</span>
+              </HubLink>
+            ))}
+
+            <div className="sidebar-section-title" style={{ marginTop: 10 }}>
+              Explorar el Estado
+            </div>
+            {exploreTools.map((tool) => (
+              <HubLink key={tool.routeName} href={tool.href} onNavigate={go} className="side-nav-item">
+                <NavIcon name={tool.routeName} />
+                <span>{tool.shortTitle}</span>
               </HubLink>
             ))}
           </nav>
+
+          <SidebarHistoryList
+            threads={threads}
+            onSelectThread={(id) => go(`/asistente?thread=${encodeURIComponent(id)}`)}
+            onDeleteThread={(id) => deleteThread(id)}
+          />
         </div>
 
         <div className="sidebar-footer">
-          <HubLink
-            href="/fuentes"
-            onNavigate={go}
-            className="sidebar-trust-btn"
-            title={statusText}
-          >
+          <HubLink href="/fuentes" onNavigate={go} className="sidebar-trust-btn" title={statusText}>
             <span className="live-dot" aria-hidden="true" />
             <span>Información oficial de Uruguay</span>
           </HubLink>
@@ -219,15 +312,55 @@ function SidebarDrawer({
   );
 }
 
+function WorkspacePane({ paneKind, children }: { paneKind: ShellPaneKind; children: ReactNode }) {
+  if (paneKind === "asistente") {
+    return (
+      <section className="view-pane is-active" id="view-asistente" aria-label="Asistente IA">
+        {children}
+      </section>
+    );
+  }
+  if (paneKind === "explorer") {
+    return (
+      <section className="view-pane explorer-pane is-active">
+        <div className="explorer-inner">{children}</div>
+      </section>
+    );
+  }
+  return (
+    <main className="view-pane hub-pane is-active" id="view-hub">
+      <div className="hub-container">{children}</div>
+    </main>
+  );
+}
+
 export default function AppShell({
   health,
   activeNavHref = "/",
+  paneKind = "hub",
   onNavigate,
   children,
 }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const [threads, setThreads] = useState<StoredThread[]>(loadThreads);
   const statusText = formatBackendStatus(health);
+
+  useEffect(() => subscribeTheme(setTheme), []);
+  useEffect(() => subscribeThreads(() => setThreads(loadThreads())), []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setDrawerOpen(false);
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   function toggleTheme(): void {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
@@ -241,7 +374,9 @@ export default function AppShell({
         open={drawerOpen}
         activeNavHref={activeNavHref}
         statusText={statusText}
+        threads={threads}
         onClose={() => setDrawerOpen(false)}
+        onOpenCmd={() => setCmdOpen(true)}
         onNavigate={onNavigate}
         onToggleTheme={toggleTheme}
       />
@@ -315,12 +450,23 @@ export default function AppShell({
               Asistente IA
             </HubLink>
             <TopbarMoreMenu isActive={activeNavHref === "/herramientas"} onNavigate={onNavigate} />
+            {paneKind === "asistente" ? (
+              <HubLink
+                href="/asistente?new=1"
+                onNavigate={() => onNavigate?.(newThreadHref())}
+                className="icon-btn topbar-new-btn"
+                title="Nueva consulta"
+                aria-label="Nueva consulta"
+              >
+                <NewThreadIcon />
+              </HubLink>
+            ) : null}
           </nav>
 
           <div className="topbar-right mobile-only-flex">
             <HubLink
-              href="/asistente"
-              onNavigate={onNavigate}
+              href="/asistente?new=1"
+              onNavigate={() => onNavigate?.(newThreadHref())}
               className="icon-btn"
               aria-label="Nueva consulta"
               title="Nueva consulta"
@@ -334,10 +480,16 @@ export default function AppShell({
           {statusText}
         </span>
 
-        <main className="hub-pane">
-          <div className="hub-container">{children}</div>
-        </main>
+        <WorkspacePane paneKind={paneKind}>{children}</WorkspacePane>
       </div>
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        onNavigate={(to) => onNavigate?.(to)}
+        onToggleTheme={toggleTheme}
+      />
+      <ToastHost />
     </div>
   );
 }

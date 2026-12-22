@@ -154,7 +154,12 @@ export default function App() {
   }, []);
 
   return (
-    <AppShell health={health} activeNavHref={routeToNavHref(route)} onNavigate={navigate}>
+    <AppShell
+      health={health}
+      activeNavHref={routeToNavHref(route)}
+      paneKind={route.name === "asistente" ? "asistente" : "hub"}
+      onNavigate={navigate}
+    >
       <HubRouteView
         route={route}
         search={search}

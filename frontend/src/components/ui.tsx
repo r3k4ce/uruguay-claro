@@ -88,6 +88,9 @@ export function CurrencyKpiGrid({ totales }: { totales: Record<string, CurrencyT
 }
 
 export function Notice({ tone = "info", children }: { tone?: NoticeTone; children: ReactNode }) {
+  if (tone === "danger") {
+    return <div className="hub-error">{children}</div>;
+  }
   const extra = NOTICE_CLASSES.get(tone) ?? "";
   return <div className={`hub-notice${extra}`}>{children}</div>;
 }

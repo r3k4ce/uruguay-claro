@@ -1,7 +1,5 @@
-@import "tailwindcss/theme.css" layer(theme);
-@import "./styles/legacy.css" layer(components);
-@import "./styles/hub.css" layer(components);
-@import "tailwindcss/utilities.css" layer(utilities);
+@import "./styles/legacy.css";
+@import "./styles/hub.css";
 
 #root {
   height: 100%;
@@ -30,39 +28,113 @@ dialog::backdrop {
   color: #fca5a5;
 }
 
-/* Non-color active indicators (WCAG 1.4.1) */
-.topbar-link[aria-current="page"],
-.topbar-link.is-active {
+/* Link-as-button resets so <a> matches <button> in static/index.html identically */
+a.topbar-link,
+a.topbar-brand,
+a.brand-btn,
+a.new-thread-btn,
+a.side-nav-item,
+a.topbar-menu-item,
+a.sidebar-trust-btn,
+a.hub-pillar-card,
+a.hub-rank-row,
+a.hub-chip,
+a.hub-ai-btn,
+a.answer-widget-card,
+a.icon-btn,
+a.utility-link-btn,
+a.inline-cite {
+  text-decoration: none;
+}
+
+a.topbar-link:hover,
+a.topbar-brand:hover,
+a.brand-btn:hover,
+a.new-thread-btn:hover,
+a.side-nav-item:hover,
+a.topbar-menu-item:hover,
+a.sidebar-trust-btn:hover,
+a.hub-pillar-card:hover,
+a.hub-rank-row:hover,
+a.hub-chip:hover,
+a.hub-ai-btn:hover,
+a.answer-widget-card:hover,
+a.icon-btn:hover,
+a.utility-link-btn:hover,
+a.inline-cite:hover {
+  text-decoration: none;
+}
+
+a.topbar-link {
+  color: var(--ink-muted);
+}
+
+a.topbar-link:hover,
+a.topbar-link.is-active {
   color: var(--ink);
-  font-weight: 600;
-  position: relative;
 }
 
-.topbar-link[aria-current="page"]::after,
-.topbar-link.is-active::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 -2px;
-  border-block-end: 2px solid var(--accent);
+a.topbar-ai-link:hover,
+a.topbar-ai-link.is-active {
+  color: var(--accent);
 }
 
-.topbar-ai-link[aria-current="page"]::after,
-.topbar-ai-link.is-active::after {
-  display: none;
+a.topbar-brand,
+a.brand-btn,
+a.new-thread-btn,
+a.topbar-menu-item,
+a.hub-pillar-card,
+a.hub-rank-row,
+a.answer-widget-card {
+  color: var(--ink);
 }
 
-[role="tab"] {
-  position: relative;
+a.side-nav-item {
+  color: var(--ink-secondary);
 }
 
-[role="tab"][aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  border-block-end: 2px solid var(--accent);
+a.side-nav-item:hover,
+a.side-nav-item.is-active {
+  color: var(--ink);
 }
 
-/* Theme-aware supplements for React Assistant & Tools cards */
+a.sidebar-trust-btn,
+a.icon-btn,
+a.utility-link-btn {
+  color: var(--ink-muted);
+}
+
+a.icon-btn:hover,
+a.utility-link-btn:hover {
+  color: var(--ink);
+}
+
+a.hub-chip,
+a.hub-ai-btn {
+  color: var(--ink-secondary);
+}
+
+a.hub-chip:hover,
+a.hub-chip.is-active,
+a.hub-ai-btn:hover {
+  color: var(--accent);
+}
+
+a.inline-cite {
+  color: var(--accent);
+}
+
+/* Keep topbar dropdowns above the landing composer slot (z-index: 30) and below backdrop (40) */
+.topbar {
+  z-index: 35;
+}
+
+/* Remove inner rectangular outline inside rounded search pill (handled by :focus-within) */
+.hub-search-input:focus-visible {
+  outline: none;
+}
+
+/* Minimal layout helpers for Herramientas directory and stacked sections */
 .uc-tools-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -85,155 +157,4 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.uc-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.uc-select {
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  padding: 6px 10px;
-  font-size: 12.5px;
-  color: var(--ink);
-}
-
-.uc-textarea {
-  width: 100%;
-  resize: vertical;
-  border: 0;
-  background: transparent;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink);
-  outline: none;
-}
-
-.uc-textarea::placeholder {
-  color: var(--ink-faint);
-}
-
-.uc-send-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 15px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  border: 0;
-  cursor: pointer;
-}
-
-.uc-send-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.uc-send-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.uc-stop-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(185, 28, 28, 0.35);
-  background: rgba(185, 28, 28, 0.08);
-  color: var(--danger);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.uc-md {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: var(--ink);
-}
-
-.uc-md h3 {
-  font-family: var(--font-display);
-  margin: 6px 0 0;
-  color: var(--ink);
-}
-
-.uc-md p {
-  margin: 0;
-}
-
-.uc-md ul,
-.uc-md ol {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.uc-md code {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 1px 5px;
-  font-size: 12.5px;
-}
-
-.uc-md-cit {
-  display: inline-flex;
-  align-items: center;
-  margin: 0 2px;
-  padding: 1px 5px;
-  border-radius: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.uc-md-cit-plain {
-  background: var(--bg-subtle);
-  color: var(--ink-muted);
-}
-
-.uc-cite-list {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.uc-cite-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-}
-
-.uc-composer-wrap {
-  max-width: var(--composer-w);
-  margin: 0 auto;
-  width: 100%;
-}
-
-.uc-thread-wrap {
-  max-width: 780px;
-  margin: 0 auto;
-  width: 100%;
 }

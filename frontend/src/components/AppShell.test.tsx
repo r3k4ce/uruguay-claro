@@ -33,15 +33,18 @@ test("renders original topbar nav, Más herramientas menu, drawer, and dark/ligh
   fireEvent.click(moreBtn);
   const menu = screen.getByRole("menu", { name: "Más herramientas" });
   expect(menu).not.toHaveAttribute("hidden");
-  fireEvent.click(within(menu).getByRole("menuitem", { name: /Calculadoras Uruguay/i }));
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /^Calculadoras/i }));
   expect(onNavigate).toHaveBeenCalledWith("/calculadoras");
   expect(menu).toHaveAttribute("hidden");
 
   // Open and close off-canvas drawer
   fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
   expect(document.getElementById("app-shell")).toHaveClass("drawer-open");
-  fireEvent.click(screen.getByRole("button", { name: "Cerrar menú" }));
-  expect(document.getElementById("app-shell")).not.toHaveClass("drawer-open");
+  expect(screen.getByText("Consultas recientes")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Buscar…/i }));
+  expect(document.getElementById("cmd-palette")).not.toHaveAttribute("hidden");
+  fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+  expect(document.getElementById("cmd-palette")).toHaveAttribute("hidden");
 
   // Toggle dark/light theme
   const themeBtns = screen.getAllByRole("button", { name: "Cambiar tema claro/oscuro" });
