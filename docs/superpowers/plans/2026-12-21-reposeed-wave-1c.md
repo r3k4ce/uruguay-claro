@@ -7,7 +7,7 @@
 ## Tasks
 
 - [x] **Task 1:** `domain/calculos/*` + reconnect live BPS/UTE/SUCIVE/combustibles (TDD).
-- [ ] **Task 2:** `domain/escritos.py` and `domain/radiografia.py` (TDD).
+- [x] **Task 2:** `domain/escritos.py` and `domain/radiografia.py` (TDD).
 - [ ] **Task 3:** `domain/mapa_estado/*` + reconnect `resolve_impo_alias` and `connectors/institucionales/mtss.py` (TDD).
 - [ ] **Task 4:** `domain/rag/{schemas,live_tools,step_formatter,widgets,citations}.py` (TDD).
 - [ ] **Task 5:** `domain/rag/{tool_executor,runner,__init__}.py` (TDD).
