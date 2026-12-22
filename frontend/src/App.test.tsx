@@ -144,27 +144,81 @@ test("renders offline status when backend health fetch rejects or returns 503", 
   expect(await screen.findByText("Backend: uruguay-claro offline")).toBeInTheDocument();
 });
 
-test("renders placeholder views for Wave 2c detail routes", async () => {
+test("renders real Organismo, Proveedor (including HTTP 400 privacy block), and Persona pages", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ status: "ok", project: "uruguay-claro" }),
-    })) as unknown as typeof fetch,
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/health") {
+        return { ok: true, status: 200, json: async () => ({ status: "ok", project: "uruguay-claro" }) };
+      }
+      if (url.endsWith("/tcr")) {
+        return { ok: true, status: 200, json: async () => ({ disponible: false, items: [] }) };
+      }
+      if (url.startsWith("/api/hub/organismo/asse")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            identidad: { slug: "asse", canonical_name: "ASSE Live", entity_type: "organismo" },
+            compras: {
+              disponible: false,
+              anomalias_excluidas_count: 0,
+              totales_por_moneda: {},
+              directa_y_excepcion_pct: 0,
+              directa_y_excepcion_cantidad: 0,
+              licitaciones_pct: 0,
+              licitaciones_cantidad: 0,
+              total_clasificados: 0,
+            },
+            presupuesto: { disponible: false },
+            puestos: { disponible: false },
+            pedidos_informes: { disponible: false },
+            uaip_reservas: { disponible: false },
+            tramites: { disponible: false, total: 0, items: [] },
+            datasets: { disponible: false, total: 0, items: [] },
+          }),
+        };
+      }
+      if (url.startsWith("/api/hub/proveedor/41234567")) {
+        return {
+          ok: false,
+          status: 400,
+          json: async () => ({ detail: "C.I. bloqueada Ley 18.331" }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          identidad: {
+            slug: "ana-gomez",
+            canonical_name: "Ana Gómez Live",
+            camara: "Cámara de Representantes",
+            legislatura: "50",
+          },
+          escala_salarial_cargo: { disponible: false, nota: "Nota" },
+          asistencias: { disponible: false },
+          declaraciones_jutep: { disponible: false, total: 0, items: [] },
+          pedidos_informes: { disponible: false },
+          brechas_conocidas: [],
+        }),
+      };
+    }) as unknown as typeof fetch,
   );
 
   window.history.replaceState({}, "", "/organismo/asse");
   const v1 = render(<App />);
-  expect(screen.getByText(/Ficha de organismo: asse/)).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "ASSE Live" })).toBeInTheDocument();
   v1.unmount();
 
-  window.history.replaceState({}, "", "/proveedor/211337530015");
+  window.history.replaceState({}, "", "/proveedor/41234567");
   const v2 = render(<App />);
-  expect(screen.getByText(/Ficha de proveedor: 211337530015/)).toBeInTheDocument();
+  expect(await screen.findByText("Consulta restringida por privacidad")).toBeInTheDocument();
+  expect(screen.getByText("C.I. bloqueada Ley 18.331")).toBeInTheDocument();
   v2.unmount();
 
   window.history.replaceState({}, "", "/persona/ana-gomez");
   render(<App />);
-  expect(screen.getByText(/Ficha de legislador: ana-gomez/)).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Ana Gómez Live" })).toBeInTheDocument();
 });
