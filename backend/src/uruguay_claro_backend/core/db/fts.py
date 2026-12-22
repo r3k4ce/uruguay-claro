@@ -36,6 +36,75 @@ def rebuild_compras_fts(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def rebuild_articulos_fts(conn: sqlite3.Connection) -> None:
+    """Rebuild ``articulos_fts`` from ``articulos`` joined with ``normas``."""
+    conn.execute("INSERT INTO articulos_fts(articulos_fts) VALUES('delete-all');")
+    conn.execute(
+        """
+        INSERT INTO articulos_fts(
+            rowid, norma_id, nro_articulo, titulos_articulo,
+            titulo_articulo, texto_articulo, nombre_norma, nro_norma
+        )
+        SELECT
+            a.id, a.norma_id, a.nro_articulo, a.titulos_articulo,
+            a.titulo_articulo, a.texto_articulo, n.nombre_norma, n.nro_norma
+        FROM articulos a
+        JOIN normas n ON n.id = a.norma_id;
+        """
+    )
+    conn.commit()
+
+
+def index_single_norma_fts(conn: sqlite3.Connection, norma_id: str) -> None:
+    """Refresh FTS after updating one norma (contentless FTS5 requires full rebuild)."""
+    _ = norma_id
+    rebuild_articulos_fts(conn)
+
+
+def rebuild_datasets_fts(conn: sqlite3.Connection) -> None:
+    """Rebuild ``datasets_fts`` from ``datasets_catalogo``."""
+    conn.execute("INSERT INTO datasets_fts(datasets_fts) VALUES('delete-all');")
+    conn.execute(
+        """
+        INSERT INTO datasets_fts(rowid, dataset_id, title, organization, notes, groups)
+        SELECT rowid, id, title, COALESCE(organization, ''), COALESCE(notes, ''),
+               COALESCE(groups, '')
+        FROM datasets_catalogo;
+        """
+    )
+    conn.commit()
+
+
+def rebuild_tramites_fts(conn: sqlite3.Connection) -> None:
+    """Rebuild ``tramites_fts`` from ``tramites_estado``."""
+    conn.execute("INSERT INTO tramites_fts(tramites_fts) VALUES('delete-all');")
+    conn.execute(
+        """
+        INSERT INTO tramites_fts(
+            rowid, tramite_id, nombre, institucion, que_es, requisitos, como_se_hace
+        )
+        SELECT rowid, id, nombre, COALESCE(institucion, ''), COALESCE(que_es, ''),
+               COALESCE(requisitos, ''), COALESCE(como_se_hace, '')
+        FROM tramites_estado;
+        """
+    )
+    conn.commit()
+
+
+def rebuild_pedidos_fts(conn: sqlite3.Connection) -> None:
+    """Rebuild ``parlamento_pedidos_fts`` from ``parlamento_pedidos``."""
+    conn.execute("INSERT INTO parlamento_pedidos_fts(parlamento_pedidos_fts) VALUES('delete-all');")
+    conn.execute(
+        """
+        INSERT INTO parlamento_pedidos_fts(rowid, organismo, autores, tema, estado)
+        SELECT id, COALESCE(organismo, ''), COALESCE(autores, ''), COALESCE(tema, ''),
+               COALESCE(estado, '')
+        FROM parlamento_pedidos;
+        """
+    )
+    conn.commit()
+
+
 def rebuild_jutep_fts(conn: sqlite3.Connection) -> None:
     """Rebuild ``jutep_declaraciones_fts`` from ``jutep_declaraciones``."""
     conn.execute(
