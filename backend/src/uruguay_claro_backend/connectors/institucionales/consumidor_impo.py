@@ -303,8 +303,15 @@ def find_and_read_impo_norm_live(
             nro_digits,
             anio_digits,
         )
-    elif query.strip() and web_search_fn is not None:
-        target = _extract_impo_ref(web_search_fn(f"{query.strip()} site:impo.com.uy/bases/"))
+    elif query.strip():
+        from uruguay_claro_backend.domain.mapa_estado import resolve_impo_alias
+
+        alias = resolve_impo_alias(query)
+        if alias is not None:
+            a_tipo, a_nro, a_anio, _ = alias
+            target = (_IMPO_TIPO_MAP.get(norm_plain(a_tipo), "leyes"), a_nro, a_anio)
+        elif web_search_fn is not None:
+            target = _extract_impo_ref(web_search_fn(f"{query.strip()} site:impo.com.uy/bases/"))
     if target is None:
         return {
             "error": ("No se pudo identificar la norma en IMPO. Indicá tipo, número y año."),

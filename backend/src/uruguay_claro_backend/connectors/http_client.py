@@ -68,6 +68,11 @@ class TtlCache[T]:
             while len(self._entries) > self._max_entries:
                 self._entries.popitem(last=False)
 
+    def clear(self) -> None:
+        """Remove all cached entries."""
+        with self._lock:
+            self._entries.clear()
+
 
 def strip_accents(text: str) -> str:
     """Remove combining diacritical marks from Unicode text."""
