@@ -92,8 +92,13 @@ def test_rupe_live_privacy_and_cross_ref(
     assert blocked["blocked_privacy"] is True
     assert blocked["proveedores"] == []
 
-    def _fake_urlopen(req: urllib.request.Request, timeout: float = 14.0) -> _FakeResp:
-        _ = timeout
+    def _fake_urlopen(
+        req: urllib.request.Request,
+        timeout: float = 14.0,
+        *,
+        context: object = None,
+    ) -> _FakeResp:
+        _ = timeout, context
         if "package_show" in req.full_url:
             body = {
                 "result": {
@@ -149,8 +154,13 @@ def test_rupe_live_privacy_and_cross_ref(
 def test_servicios_tarifas_salud_anep_seguridad_inumet(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def _fake_urlopen(req: urllib.request.Request, timeout: float = 14.0) -> _FakeResp:
-        _ = timeout
+    def _fake_urlopen(
+        req: urllib.request.Request,
+        timeout: float = 14.0,
+        *,
+        context: object = None,
+    ) -> _FakeResp:
+        _ = timeout, context
         url = req.full_url
         if "formulario-terapeutico-medicamentos" in url:
             html = (

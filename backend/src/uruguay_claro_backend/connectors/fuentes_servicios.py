@@ -294,9 +294,29 @@ def search_rupe_live(params: RupeSearchParams | None = None) -> dict[str, object
 
 
 def fetch_tarifas_publicas_live() -> dict[str, object]:
-    """Return official public utility channels and tariff references."""
+    """Return live UTE tariffs, SUCIVE calendar, fuels, and official utility channels."""
+    from uruguay_claro_backend.connectors.institucionales.parametros import (
+        fetch_parametros_oficiales_live,
+    )
+    from uruguay_claro_backend.domain.calculos.tarifas_vivienda import (
+        fetch_sucive_calendario_live,
+        fetch_ute_tarifas_live,
+    )
+
+    ute = fetch_ute_tarifas_live()
+    sucive = fetch_sucive_calendario_live()
+    comb_resp = fetch_parametros_oficiales_live(categoria="combustibles")
+    comb_raw = comb_resp.get("combustibles")
+    comb = cast("dict[str, object]", comb_raw) if isinstance(comb_raw, dict) else {}
+
     return {
         "fuente": "Tarifas y servicios públicos de Uruguay",
+        "ute": ute,
+        "sucive": sucive,
+        "combustibles": {
+            "ursea_ppi_consumidor": comb.get("ursea_ppi_consumidor") or [],
+            "url_ursea": comb.get("url_ursea") or "",
+        },
         "canales_oficiales": [
             {
                 "organismo": "UTE",

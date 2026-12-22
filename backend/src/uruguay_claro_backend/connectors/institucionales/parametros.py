@@ -174,7 +174,9 @@ def fetch_parametros_oficiales_live(categoria: str = "todos") -> dict[str, objec
     }
     urls_fuente: dict[str, str] = {}
     if cat in ("todos", "bps"):
-        out["bps"] = {"error": "Valores BPS en vivo se reconectan en la Oleada 1c."}
+        from uruguay_claro_backend.domain.calculos.bps_live import fetch_bps_valores_live
+
+        out["bps"] = fetch_bps_valores_live()
         urls_fuente["bps"] = "https://www.bps.gub.uy/bps/valores.jsp?contentid=5478"
     if cat in ("todos", "combustibles"):
         out["combustibles"] = _fetch_combustibles_live()
