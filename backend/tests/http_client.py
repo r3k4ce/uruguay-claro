@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Protocol, cast
 
 from fastapi import FastAPI
@@ -13,6 +14,7 @@ class ApiResponse(Protocol):
 
     status_code: int
     text: str
+    headers: Mapping[str, str]
 
     def json(self) -> object: ...
 
@@ -20,7 +22,13 @@ class ApiResponse(Protocol):
 class _RawTestClient(Protocol):
     def get(self, url: str) -> ApiResponse: ...
 
-    def post(self, url: str, *, json: dict[str, object]) -> ApiResponse: ...
+    def post(
+        self,
+        url: str,
+        *,
+        json: dict[str, object] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> ApiResponse: ...
 
 
 class ApiClient:
@@ -33,6 +41,12 @@ class ApiClient:
         """Send an HTTP GET request to ``url``."""
         return self._client.get(url)
 
-    def post(self, url: str, *, json: dict[str, object]) -> ApiResponse:
-        """Send an HTTP POST request with a JSON payload to ``url``."""
-        return self._client.post(url, json=json)
+    def post(
+        self,
+        url: str,
+        *,
+        json: dict[str, object] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> ApiResponse:
+        """Send an HTTP POST request with optional JSON payload and headers."""
+        return self._client.post(url, json=json, headers=headers)
