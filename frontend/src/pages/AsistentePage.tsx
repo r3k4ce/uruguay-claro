@@ -7,9 +7,10 @@ import {
   type ChatMode,
   type ChatScope,
 } from "../api/chat";
+import { BrandMark } from "../components/BrandMark";
 import { HubLink } from "../components/HubLink";
 import type { PdfSummaryRequest } from "../components/pdfModalContext";
-import { Breadcrumb, Notice, SectionCard } from "../components/ui";
+import { Breadcrumb, Notice } from "../components/ui";
 import {
   applyChatEvent,
   createInitialTurn,
@@ -183,83 +184,111 @@ export function AsistentePage({
   }
 
   return (
-    <div className="space-y-6">
+    <>
       <Breadcrumb
         items={[{ label: "Inicio", href: "/" }, { label: "Asistente IA" }]}
         onNavigate={onNavigate}
       />
 
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Asistente IA</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-600">
-            Capa opcional para redactar explicaciones con citas oficiales sobre normativa, trámites
-            o fichas del Hub. Para cifras exactas y cruces verificables, usá siempre el{" "}
-            <HubLink href="/" onNavigate={onNavigate} className="text-cyan-800 hover:underline">
-              Hub Determinista
-            </HubLink>
-            .
-          </p>
-        </div>
-        {turns.length > 0 ? (
-          <button
-            type="button"
-            onClick={handleClear}
-            className="rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Nueva conversación
-          </button>
-        ) : null}
-      </header>
-
-      <ComposerForm
-        input={input}
-        scope={scope}
-        mode={mode}
-        depth={depth}
-        isStreaming={isStreaming}
-        onInputChange={setInput}
-        onScopeChange={setScope}
-        onModeChange={setMode}
-        onDepthChange={setDepth}
-        onSubmit={() => void submitQuery(input)}
-        onStop={stopActiveJob}
-      />
-
       {turns.length === 0 ? (
-        <SectionCard title="Preguntas sugeridas">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {STARTER_PROMPTS.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                onClick={() => void submitQuery(prompt)}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left text-xs font-medium text-slate-800 transition-colors hover:border-cyan-300 hover:bg-cyan-50/50"
-              >
-                {prompt}
-              </button>
-            ))}
+        <div className="landing-stage" style={{ minHeight: "auto", padding: "18px 0 36px" }}>
+          <div className="landing-header" style={{ textAlign: "center", marginBottom: 20 }}>
+            <div style={{ display: "inline-flex", color: "var(--accent)", marginBottom: 8 }}>
+              <BrandMark size={38} />
+            </div>
+            <h1 className="landing-title">¿Qué querés saber hoy?</h1>
+            <p className="hub-subtitle" style={{ marginBottom: 0 }}>
+              Capa opcional de Asistente IA con citas oficiales. Para cifras exactas y cruces
+              verificables, usá el{" "}
+              <HubLink href="/" onNavigate={onNavigate}>
+                Hub Determinista
+              </HubLink>
+              .
+            </p>
           </div>
-          <div className="mt-4">
+
+          <div className="uc-composer-wrap">
+            <ComposerForm
+              input={input}
+              scope={scope}
+              mode={mode}
+              depth={depth}
+              isStreaming={isStreaming}
+              onInputChange={setInput}
+              onScopeChange={setScope}
+              onModeChange={setMode}
+              onDepthChange={setDepth}
+              onSubmit={() => void submitQuery(input)}
+              onStop={stopActiveJob}
+            />
+          </div>
+
+          <div className="uc-composer-wrap" style={{ marginTop: 18 }}>
+            <div className="hub-kpi-label" style={{ marginBottom: 6 }}>
+              Preguntas sugeridas
+            </div>
+            <div className="starter-rows">
+              {STARTER_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => void submitQuery(prompt)}
+                  className="starter-row"
+                >
+                  <span className="starter-row-text">{prompt}</span>
+                  <span className="starter-arrow" aria-hidden="true">
+                    →
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="uc-composer-wrap" style={{ marginTop: 18 }}>
             <Notice>
               Las respuestas de IA pueden resumir documentos públicos, pero no reemplazan las
               fuentes oficiales ni los registros deterministas del Estado.
             </Notice>
           </div>
-        </SectionCard>
+        </div>
       ) : (
-        <div className="space-y-4">
-          {turns.map((turn) => (
-            <TurnCard
-              key={turn.id}
-              turn={turn}
-              onNavigate={onNavigate}
-              onFollowUp={(q) => void submitQuery(q)}
-              onOpenPdfSummary={onOpenPdfSummary}
-            />
-          ))}
+        <div className="uc-thread-wrap uc-inline-stack">
+          <div className="hub-profile-head" style={{ marginBottom: 0 }}>
+            <div>
+              <h1 className="hub-profile-title">Asistente IA</h1>
+            </div>
+            <button type="button" onClick={handleClear} className="hub-chip">
+              Nueva conversación
+            </button>
+          </div>
+
+          <div className="thread-stream uc-inline-stack">
+            {turns.map((turn) => (
+              <TurnCard
+                key={turn.id}
+                turn={turn}
+                onNavigate={onNavigate}
+                onFollowUp={(q) => void submitQuery(q)}
+                onOpenPdfSummary={onOpenPdfSummary}
+              />
+            ))}
+          </div>
+
+          <ComposerForm
+            input={input}
+            scope={scope}
+            mode={mode}
+            depth={depth}
+            isStreaming={isStreaming}
+            onInputChange={setInput}
+            onScopeChange={setScope}
+            onModeChange={setMode}
+            onDepthChange={setDepth}
+            onSubmit={() => void submitQuery(input)}
+            onStop={stopActiveJob}
+          />
         </div>
       )}
-    </div>
+    </>
   );
 }

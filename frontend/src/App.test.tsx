@@ -95,22 +95,22 @@ test("renders HomePage and navigates to real Organismos, Proveedores, Personas, 
   expect(await screen.findByText(/Backend: uruguay-claro ok/i)).toBeInTheDocument();
   expect(await screen.findByText("48")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("link", { name: "Organismos" }));
+  fireEvent.click(screen.getAllByRole("link", { name: "Organismos" })[0] as HTMLElement);
   expect(
     await screen.findByRole("heading", { name: "Organismos públicos de Uruguay" }),
   ).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("link", { name: "Proveedores" }));
+  fireEvent.click(screen.getAllByRole("link", { name: "Proveedores" })[0] as HTMLElement);
   expect(
     await screen.findByRole("heading", { name: "Proveedores del Estado" }),
   ).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("link", { name: "Personas" }));
+  fireEvent.click(screen.getAllByRole("link", { name: "Legisladores" })[0] as HTMLElement);
   expect(
     await screen.findByRole("heading", { name: /Legisladores — Parlamento/i }),
   ).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("link", { name: "JUTEP" }));
+  fireEvent.click(screen.getAllByRole("link", { name: "JUTEP" })[0] as HTMLElement);
   expect(
     await screen.findByRole("heading", { name: /JUTEP — Declaraciones Juradas y Omisos/i }),
   ).toBeInTheDocument();
@@ -236,5 +236,5 @@ test("renders real Organismo, Proveedor (including HTTP 400 privacy block), and 
 
   window.history.replaceState({}, "", "/asistente");
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Asistente IA" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "¿Qué querés saber hoy?" })).toBeInTheDocument();
 });

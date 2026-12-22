@@ -24,18 +24,10 @@ const SUGGESTIONS = [
   { query: "trámite", label: "Trámites" },
 ] as const;
 
-function DropdownGroup({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+function DropdownGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="border-b border-slate-100 py-1.5 last:border-b-0">
-      <p className="px-3 py-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-        {label}
-      </p>
+    <div className="hub-dd-group">
+      <div className="hub-dd-label">{label}</div>
       {children}
     </div>
   );
@@ -69,15 +61,13 @@ function EntityRows({
             onSelect();
             onNavigate(to);
           }}
-          className="block rounded-lg px-3 py-2 text-left hover:bg-slate-50"
+          className="hub-dd-item"
         >
-          <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-900">
+          <span className="hub-dd-title">
             {item.canonical_name}
             {renderBadges ? renderBadges(item) : null}
           </span>
-          {item.subtitle ? (
-            <span className="mt-0.5 block text-xs text-slate-500">{item.subtitle}</span>
-          ) : null}
+          {item.subtitle ? <span className="hub-dd-sub">{item.subtitle}</span> : null}
         </HubLink>
       ))}
     </DropdownGroup>
@@ -103,10 +93,10 @@ function ExternalRows({
               href={safeUrl(p.url_ficha)}
               target="_blank"
               rel="noopener noreferrer"
-              className="block rounded-lg px-3 py-2 hover:bg-slate-50"
+              className="hub-dd-item"
             >
-              <span className="block text-sm font-medium text-slate-900">{p.titulo} ↗</span>
-              <span className="mt-0.5 block text-xs text-slate-500">
+              <span className="hub-dd-title">{p.titulo} ↗</span>
+              <span className="hub-dd-sub">
                 {fmtDate(p.fecha)}
                 {p.carpetas ? ` · ${p.carpetas}` : ""}
               </span>
@@ -122,10 +112,10 @@ function ExternalRows({
               href={safeUrl(t.url_tramite)}
               target="_blank"
               rel="noopener noreferrer"
-              className="block rounded-lg px-3 py-2 hover:bg-slate-50"
+              className="hub-dd-item"
             >
-              <span className="block text-sm font-medium text-slate-900">{t.nombre} ↗</span>
-              <span className="mt-0.5 block text-xs text-slate-500">
+              <span className="hub-dd-title">{t.nombre} ↗</span>
+              <span className="hub-dd-sub">
                 {t.institucion ?? ""}
                 {t.extracto ? ` — ${t.extracto}` : ""}
               </span>
@@ -141,12 +131,12 @@ function ExternalRows({
               href={safeUrl(n.url_oficial)}
               target="_blank"
               rel="noopener noreferrer"
-              className="block rounded-lg px-3 py-2 hover:bg-slate-50"
+              className="hub-dd-item"
             >
-              <span className="block text-sm font-medium text-slate-900">
+              <span className="hub-dd-title">
                 {n.nombre_norma} — Art. {n.nro_articulo} ↗
               </span>
-              <span className="mt-0.5 block text-xs text-slate-500">
+              <span className="hub-dd-sub">
                 {n.titulo_articulo || n.extracto || "Ver texto vigente en IMPO"}
               </span>
             </a>
@@ -196,15 +186,13 @@ function RouteSuggestionsGroup({
             onSelect();
             onNavigate(to);
           }}
-          className="block rounded-lg px-3 py-2 hover:bg-slate-50"
+          className="hub-dd-item"
         >
-          <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-900">
+          <span className="hub-dd-title">
             {r.title}
             <Badge tone="accent">Ir directo</Badge>
           </span>
-          {r.subtitle ? (
-            <span className="mt-0.5 block text-xs text-slate-500">{r.subtitle}</span>
-          ) : null}
+          {r.subtitle ? <span className="hub-dd-sub">{r.subtitle}</span> : null}
         </HubLink>
       ))}
     </DropdownGroup>
@@ -227,33 +215,23 @@ function DropdownContent({
   onSelect: () => void;
 }) {
   if (loading) {
-    return <p className="p-4 text-sm text-slate-500">Buscando en fuentes oficiales…</p>;
+    return <div className="hub-loading">Buscando en fuentes oficiales…</div>;
   }
   if (error) {
-    return (
-      <div className="p-2">
-        <Notice tone="warn">{error}</Notice>
-      </div>
-    );
+    return <Notice tone="warn">{error}</Notice>;
   }
   if (!data) {
     return null;
   }
   if (data.blocked_privacy || routeData?.blocked_privacy) {
-    return (
-      <div className="p-2">
-        <Notice tone="privacy">{data.aviso || routeData?.aviso}</Notice>
-      </div>
-    );
+    return <Notice tone="privacy">{data.aviso || routeData?.aviso}</Notice>;
   }
   if (!hasAnySearchResult(data, routeData)) {
     return (
-      <div className="p-2">
-        <Notice>
-          No encontramos coincidencias exactas para &quot;{data.query}&quot;. Probá con una sigla
-          (MSP, ASSE, UTE, OSE), un RUT de 12 dígitos o el apellido de un legislador.
-        </Notice>
-      </div>
+      <Notice>
+        No encontramos coincidencias exactas para &quot;{data.query}&quot;. Probá con una sigla
+        (MSP, ASSE, UTE, OSE), un RUT de 12 dígitos o el apellido de un legislador.
+      </Notice>
     );
   }
 
@@ -292,11 +270,7 @@ function DropdownContent({
         onNavigate={onNavigate}
         onSelect={onSelect}
       />
-      <ExternalRows
-        proyectos={data.proyectos}
-        tramites={data.tramites}
-        normas={data.normas}
-      />
+      <ExternalRows proyectos={data.proyectos} tramites={data.tramites} normas={data.normas} />
     </>
   );
 }
@@ -395,12 +369,9 @@ export function GlobalSearch({ onNavigate }: { onNavigate: (to: string) => void 
   }
 
   return (
-    <div className="mt-6">
-      <div ref={wrapRef} className="relative">
-        <div
-          role="search"
-          className="flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-xs focus-within:border-cyan-700 focus-within:ring-2 focus-within:ring-cyan-100"
-        >
+    <>
+      <div ref={wrapRef} className="hub-search-wrap">
+        <div role="search" className="hub-search-box">
           <svg
             aria-hidden="true"
             viewBox="0 0 20 20"
@@ -410,7 +381,7 @@ export function GlobalSearch({ onNavigate }: { onNavigate: (to: string) => void 
             stroke="currentColor"
             strokeWidth="1.8"
             strokeLinecap="round"
-            className="shrink-0 text-slate-400"
+            className="hub-search-icon"
           >
             <circle cx="9" cy="9" r="5.5" />
             <path d="m13.5 13.5 4 4" />
@@ -428,21 +399,17 @@ export function GlobalSearch({ onNavigate }: { onNavigate: (to: string) => void 
             placeholder="Ej: ASSE, MSP, UTE, Hospital Maciel, RUT, Salle, trámite…"
             autoComplete="off"
             aria-label="Buscar organismos, proveedores, legisladores, trámites o leyes"
-            className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            className="hub-search-input"
           />
           {value ? (
-            <button
-              type="button"
-              onClick={handleClear}
-              className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-            >
+            <button type="button" onClick={handleClear} className="hub-search-clear">
               Limpiar
             </button>
           ) : null}
         </div>
 
         {open ? (
-          <div className="absolute right-0 left-0 z-20 mt-2 max-h-[26rem] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+          <div className="hub-search-dropdown">
             <DropdownContent
               loading={loading}
               error={error}
@@ -455,14 +422,9 @@ export function GlobalSearch({ onNavigate }: { onNavigate: (to: string) => void 
         ) : null}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="hub-chips">
         {QUICK_LINKS.map((item) => (
-          <HubLink
-            key={item.href}
-            href={item.href}
-            onNavigate={onNavigate}
-            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900"
-          >
+          <HubLink key={item.href} href={item.href} onNavigate={onNavigate} className="hub-chip">
             {item.label}
           </HubLink>
         ))}
@@ -471,12 +433,12 @@ export function GlobalSearch({ onNavigate }: { onNavigate: (to: string) => void 
             key={item.query}
             type="button"
             onClick={() => handleSuggest(item.query)}
-            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900"
+            className="hub-chip"
           >
             {item.label}
           </button>
         ))}
       </div>
-    </div>
+    </>
   );
 }

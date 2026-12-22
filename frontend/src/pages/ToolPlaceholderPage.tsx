@@ -12,7 +12,7 @@ export function ToolPlaceholderPage({
 }) {
   const tool = getToolByRouteName(routeName);
   return (
-    <div className="space-y-6">
+    <>
       <Breadcrumb
         items={[
           { label: "Inicio", href: "/" },
@@ -31,23 +31,15 @@ export function ToolPlaceholderPage({
           Esta herramienta se migrará al nuevo frontend en las próximas oleadas del Hito 3.{" "}
           {tool.sourceNote}
         </Notice>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <HubLink
-            href="/herramientas"
-            onNavigate={onNavigate}
-            className="rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
-          >
+        <div className="hub-inline-links" style={{ marginTop: 14 }}>
+          <HubLink href="/herramientas" onNavigate={onNavigate} className="hub-chip">
             Volver a Herramientas
           </HubLink>
-          <HubLink
-            href="/asistente"
-            onNavigate={onNavigate}
-            className="rounded-full border border-cyan-300 bg-cyan-50 px-3.5 py-1.5 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
-          >
+          <HubLink href="/asistente" onNavigate={onNavigate} className="hub-ai-btn">
             Consultar en Asistente IA
           </HubLink>
         </div>
       </SectionCard>
-    </div>
+    </>
   );
 }

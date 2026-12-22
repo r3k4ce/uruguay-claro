@@ -46,7 +46,7 @@ function RupeSection({ rupe }: { rupe: ProveedorProfileResponse["rupe"] }) {
   return (
     <SectionCard title="Datos registrales RUPE">
       {rupe.disponible ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="hub-kpi-grid" style={{ marginBottom: 0 }}>
           <KpiCard label="Estado" value={rupe.estado || "—"} sub={rupe.corte_periodo} />
           <KpiCard
             label="Departamento"
@@ -58,11 +58,7 @@ function RupeSection({ rupe }: { rupe: ProveedorProfileResponse["rupe"] }) {
                 : rupe.pais
             }
           />
-          <KpiCard
-            label="Domicilio fiscal"
-            value={rupe.domicilio || "No informado"}
-            className="sm:col-span-2"
-          />
+          <KpiCard label="Domicilio fiscal" value={rupe.domicilio || "No informado"} />
         </div>
       ) : (
         <GapNotice message={rupe.motivo_brecha} />
@@ -84,46 +80,38 @@ function ConcentrationTables({
     return null;
   }
   return (
-    <div className="mt-5 space-y-4">
+    <div className="uc-inline-stack" style={{ marginTop: 14 }}>
       {entries.map(([cur, list]) => (
         <div key={cur}>
-          <h3 className="mb-2 text-sm font-semibold text-slate-800">
+          <h3 className="hub-section-title" style={{ fontSize: 14, marginBottom: 6 }}>
             Concentración por organismo comprador en <strong>{cur}</strong>
           </h3>
           <DataTableRegion label={`Concentración por organismo en ${cur}`}>
-            <table className="w-full min-w-[540px] border-collapse text-left">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+            <table className="hub-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2">Organismo comprador</th>
-                  <th className="px-4 py-2 text-right">Adjud.</th>
-                  <th className="px-4 py-2 text-right">Monto ({cur})</th>
-                  <th className="px-4 py-2 text-right">% del total</th>
+                  <th>Organismo comprador</th>
+                  <th className="hub-num">Adjud.</th>
+                  <th className="hub-num">Monto ({cur})</th>
+                  <th className="hub-num">% del total</th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((o, idx) => (
-                  <tr key={`${o.organismo_nombre}-${idx}`} className="border-t border-slate-100">
-                    <td className="px-4 py-2.5 text-sm">
+                  <tr key={`${o.organismo_nombre}-${idx}`}>
+                    <td>
                       {o.organismo_slug ? (
-                        <HubLink
-                          href={`/organismo/${o.organismo_slug}`}
-                          onNavigate={onNavigate}
-                          className="font-medium text-cyan-800 hover:underline"
-                        >
+                        <HubLink href={`/organismo/${o.organismo_slug}`} onNavigate={onNavigate}>
                           {o.organismo_nombre}
                         </HubLink>
                       ) : (
                         o.organismo_nombre
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-right text-sm tabular-nums">
-                      {fmtInt(o.adjudicaciones)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm tabular-nums">
-                      {fmtMoney(o.monto, cur, false)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm font-semibold tabular-nums">
-                      {o.pct_total}%
+                    <td className="hub-num">{fmtInt(o.adjudicaciones)}</td>
+                    <td className="hub-num">{fmtMoney(o.monto, cur, false)}</td>
+                    <td className="hub-num">
+                      <strong>{o.pct_total}%</strong>
                     </td>
                   </tr>
                 ))}
@@ -144,70 +132,53 @@ function AdjudicacionesTable({
   onNavigate: (to: string) => void;
 }) {
   return (
-    <div className="mt-5">
-      <h3 className="mb-2 text-sm font-semibold text-slate-800">
+    <div style={{ marginTop: 16 }}>
+      <h3 className="hub-section-title" style={{ fontSize: 14, marginBottom: 6 }}>
         Historial de adjudicaciones ({fmtInt(items.length)} mostradas)
       </h3>
       <DataTableRegion label="Historial de adjudicaciones del proveedor">
-        <table className="w-full min-w-[700px] border-collapse text-left">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+        <table className="hub-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2">Fecha</th>
-              <th className="px-4 py-2">Organismo</th>
-              <th className="px-4 py-2">Objeto / Procedimiento</th>
-              <th className="px-4 py-2 text-right">Monto</th>
-              <th className="px-4 py-2">Oficial</th>
+              <th>Fecha</th>
+              <th>Organismo</th>
+              <th>Objeto / Procedimiento</th>
+              <th className="hub-num">Monto</th>
+              <th>Oficial</th>
             </tr>
           </thead>
           <tbody>
             {items.map((a, idx) => (
-              <tr key={`${a.fecha ?? ""}-${idx}`} className="border-t border-slate-100">
-                <td className="px-4 py-2.5 text-sm whitespace-nowrap text-slate-700">
-                  {fmtDate(a.fecha)}
-                </td>
-                <td className="px-4 py-2.5 text-sm">
+              <tr key={`${a.fecha ?? ""}-${idx}`}>
+                <td style={{ whiteSpace: "nowrap" }}>{fmtDate(a.fecha)}</td>
+                <td>
                   {a.organismo_slug ? (
-                    <HubLink
-                      href={`/organismo/${a.organismo_slug}`}
-                      onNavigate={onNavigate}
-                      className="font-medium text-cyan-800 hover:underline"
-                    >
+                    <HubLink href={`/organismo/${a.organismo_slug}`} onNavigate={onNavigate}>
                       {a.organismo_nombre}
                     </HubLink>
                   ) : (
                     a.organismo_nombre
                   )}
                   {a.ue_nombre && a.ue_slug && a.ue_slug !== a.organismo_slug ? (
-                    <div className="mt-0.5 text-xs text-slate-500">
-                      <HubLink
-                        href={`/organismo/${a.ue_slug}`}
-                        onNavigate={onNavigate}
-                        className="hover:underline"
-                      >
+                    <div className="hub-section-sub">
+                      <HubLink href={`/organismo/${a.ue_slug}`} onNavigate={onNavigate}>
                         {a.ue_nombre}
                       </HubLink>
                     </div>
                   ) : null}
                 </td>
-                <td className="px-4 py-2.5 text-sm">
+                <td>
                   <div>{cleanText(a.titulo || "Sin título")}</div>
-                  <div className="text-xs text-slate-500">{a.tipo_compra}</div>
+                  <div className="hub-section-sub">{a.tipo_compra}</div>
                   {a.is_amount_anomaly ? (
-                    <div className="mt-1">
+                    <div style={{ marginTop: 4 }}>
                       <Badge tone="warn">Monto atípico: {a.anomaly_reason}</Badge>
                     </div>
                   ) : null}
                 </td>
-                <td className="px-4 py-2.5 text-right text-sm whitespace-nowrap tabular-nums">
-                  {fmtMoney(a.monto, a.moneda, false)}
-                </td>
-                <td className="px-4 py-2.5 text-sm">
-                  <a
-                    href={safeUrl(a.url_oficial)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-cyan-800 hover:underline"
-                  >
+                <td className="hub-num">{fmtMoney(a.monto, a.moneda, false)}</td>
+                <td>
+                  <a href={safeUrl(a.url_oficial)} target="_blank" rel="noopener noreferrer">
                     ARCE ↗
                   </a>
                 </td>
@@ -232,17 +203,15 @@ function ErrorView({
   const isPrivacy = status === 400;
   return (
     <Notice tone={isPrivacy ? "privacy" : "danger"}>
-      <h1 className="text-lg font-semibold">
+      <h1 className="hub-profile-title">
         {isPrivacy ? "Consulta restringida por privacidad" : "Proveedor no encontrado"}
       </h1>
-      <p className="mt-1">{message}</p>
-      <HubLink
-        href="/proveedores"
-        onNavigate={onNavigate}
-        className="mt-3 inline-flex rounded-full border border-current/25 bg-white px-3.5 py-1 text-xs font-medium hover:bg-slate-50"
-      >
-        Ver ranking de proveedores
-      </HubLink>
+      <p className="hub-profile-sub">{message}</p>
+      <div style={{ marginTop: 12 }}>
+        <HubLink href="/proveedores" onNavigate={onNavigate} className="hub-chip">
+          Ver ranking de proveedores
+        </HubLink>
+      </div>
     </Notice>
   );
 }
@@ -267,38 +236,36 @@ function ProveedorHeader({
         ]}
         onNavigate={onNavigate}
       />
-      <header>
-        <div className="flex flex-wrap gap-2">
-          <Badge tone="accent">
-            {id.id_tipo === "EXTRANJERO" ? "Proveedor extranjero" : `RUT ${id.rut}`}
-          </Badge>
-          {d.rupe.disponible && d.rupe.estado ? (
-            <Badge tone={statusBadgeTone(d.rupe.estado)}>RUPE: {d.rupe.estado}</Badge>
-          ) : null}
+      <div className="hub-profile-head">
+        <div>
+          <div className="hub-inline-links">
+            <Badge tone="accent">
+              {id.id_tipo === "EXTRANJERO" ? "Proveedor extranjero" : `RUT ${id.rut}`}
+            </Badge>
+            {d.rupe.disponible && d.rupe.estado ? (
+              <Badge tone={statusBadgeTone(d.rupe.estado)}>RUPE: {d.rupe.estado}</Badge>
+            ) : null}
+          </div>
+          <h1 className="hub-profile-title">{id.canonical_name}</h1>
+          <p className="hub-profile-sub">
+            Historial oficial de adjudicaciones ARCE {rangeLabel} desglosado por organismo y moneda
+            original.
+          </p>
         </div>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {id.canonical_name}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Historial oficial de adjudicaciones ARCE {rangeLabel} desglosado por organismo y moneda
-          original.
-        </p>
-        <div className="mt-3">
-          <button
-            type="button"
-            onClick={() =>
-              onNavigate(
-                buildAssistantHref(
-                  `Resumí el perfil oficial del proveedor ${id.canonical_name} (RUT ${id.rut}) a partir de sus datos RUPE y adjudicaciones en ARCE.`,
-                ),
-              )
-            }
-            className="rounded-full border border-cyan-300 bg-cyan-50 px-3.5 py-1.5 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
-          >
-            Explicar con Asistente IA
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          className="hub-ai-btn"
+          onClick={() =>
+            onNavigate(
+              buildAssistantHref(
+                `Resumí el perfil oficial del proveedor ${id.canonical_name} (RUT ${id.rut}) a partir de sus datos RUPE y adjudicaciones en ARCE.`,
+              ),
+            )
+          }
+        >
+          Explicar con Asistente IA
+        </button>
+      </div>
     </>
   );
 }
@@ -326,7 +293,7 @@ function ProveedorContent({
   }
 
   return (
-    <div className="space-y-6">
+    <>
       <ProveedorHeader d={d} rangeLabel={rangeLabel} onNavigate={onNavigate} />
       <RupeSection rupe={d.rupe} />
       <SectionCard
@@ -348,7 +315,7 @@ function ProveedorContent({
           ariaLabel="Filtrar año de adjudicaciones"
         />
         {d.anomalias_excluidas_count > 0 ? (
-          <div className="mb-4">
+          <div style={{ marginBottom: 14 }}>
             <Notice tone="warn">
               <strong>Cuarentena transparente:</strong> este proveedor tiene{" "}
               {fmtInt(d.anomalias_excluidas_count)} adjudicación(es) con monto atípico en origen
@@ -362,13 +329,13 @@ function ProveedorContent({
         {d.adjudicaciones && d.adjudicaciones.length > 0 ? (
           <AdjudicacionesTable items={d.adjudicaciones} onNavigate={onNavigate} />
         ) : (
-          <div className="mt-4">
+          <div style={{ marginTop: 14 }}>
             <GapNotice message="Este proveedor figura en RUPE pero no tiene adjudicaciones registradas en ARCE." />
           </div>
         )}
         <TraceFooter trace={d.fuente_compras} />
       </SectionCard>
-    </div>
+    </>
   );
 }
 
@@ -411,7 +378,7 @@ export function ProveedorPage({
   }, [rut, selectedYear, queryKey]);
 
   if (loading) {
-    return <p className="py-6 text-sm text-slate-500">Cargando ficha oficial del proveedor…</p>;
+    return <div className="hub-loading">Cargando ficha oficial del proveedor…</div>;
   }
   if (!fetched?.data) {
     return (

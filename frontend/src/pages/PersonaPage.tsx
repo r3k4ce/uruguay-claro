@@ -30,31 +30,33 @@ function AsistenciasSection({ asist }: { asist: PersonaProfileResponse["asistenc
     >
       {asist.disponible ? (
         <DataTableRegion label="Asistencias a sesiones">
-          <table className="w-full min-w-[640px] border-collapse text-right">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+          <table className="hub-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2">Citaciones</th>
-                <th className="px-4 py-2">Asistencias</th>
-                <th className="px-4 py-2">% Asist.</th>
-                <th className="px-4 py-2">Faltas c/aviso</th>
-                <th className="px-4 py-2">Faltas s/aviso</th>
-                <th className="px-4 py-2">No citado (licencia)</th>
-                <th className="px-4 py-2">Pasaje a Pres.</th>
+                <th className="hub-num">Citaciones</th>
+                <th className="hub-num">Asistencias</th>
+                <th className="hub-num">% Asist.</th>
+                <th className="hub-num">Faltas c/aviso</th>
+                <th className="hub-num">Faltas s/aviso</th>
+                <th className="hub-num">No citado (licencia)</th>
+                <th className="hub-num">Pasaje a Pres.</th>
               </tr>
             </thead>
             <tbody>
-              <tr className="border-t border-slate-100 text-sm tabular-nums">
-                <td className="px-4 py-2.5">{fmtInt(asist.citaciones)}</td>
-                <td className="px-4 py-2.5">{fmtInt(asist.asistencias)}</td>
-                <td className="px-4 py-2.5 font-semibold">{asist.porcentaje_asistencias}%</td>
-                <td className="px-4 py-2.5">
+              <tr>
+                <td className="hub-num">{fmtInt(asist.citaciones)}</td>
+                <td className="hub-num">{fmtInt(asist.asistencias)}</td>
+                <td className="hub-num">
+                  <strong>{asist.porcentaje_asistencias}%</strong>
+                </td>
+                <td className="hub-num">
                   {fmtInt(asist.faltas_con_aviso)} ({asist.porcentaje_faltas_aviso}%)
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="hub-num">
                   {fmtInt(asist.faltas_sin_aviso)} ({asist.porcentaje_faltas_sin_aviso}%)
                 </td>
-                <td className="px-4 py-2.5">{fmtInt(asist.no_citado_licencia)}</td>
-                <td className="px-4 py-2.5">{fmtInt(asist.pasajes_presidente)}</td>
+                <td className="hub-num">{fmtInt(asist.no_citado_licencia)}</td>
+                <td className="hub-num">{fmtInt(asist.pasajes_presidente)}</td>
               </tr>
             </tbody>
           </table>
@@ -83,43 +85,38 @@ function JutepSection({
       title="Declaraciones Juradas (JUTEP)"
       subtitle="Solo se muestran vínculos verificados por nombre y apellidos digitales o curados manualmente."
       actions={
-        <HubLink href="/jutep" onNavigate={onNavigate} className="text-xs font-medium text-cyan-800 hover:underline">
+        <HubLink href="/jutep" onNavigate={onNavigate} className="hub-chip">
           Explorar todo JUTEP →
         </HubLink>
       }
     >
       {ddjj.disponible ? (
         <DataTableRegion label="Declaraciones juradas del legislador">
-          <table className="w-full min-w-[600px] border-collapse text-left">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+          <table className="hub-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2">Año</th>
-                <th className="px-4 py-2">Cargo</th>
-                <th className="px-4 py-2">Tipo</th>
-                <th className="px-4 py-2">Vínculo</th>
-                <th className="px-4 py-2">PDF oficial</th>
+                <th>Año</th>
+                <th>Cargo</th>
+                <th>Tipo</th>
+                <th>Vínculo</th>
+                <th>PDF oficial</th>
               </tr>
             </thead>
             <tbody>
               {ddjj.items.map((j, idx) => (
-                <tr key={`${j.url_pdf ?? idx}-${idx}`} className="border-t border-slate-100 text-sm">
-                  <td className="px-4 py-2.5">{j.anio || "—"}</td>
-                  <td className="px-4 py-2.5">{j.cargo || "—"}</td>
-                  <td className="px-4 py-2.5">{j.tipo_declaracion || "—"}</td>
-                  <td className="px-4 py-2.5">
+                <tr key={`${j.url_pdf ?? idx}-${idx}`}>
+                  <td>{j.anio || "—"}</td>
+                  <td>{j.cargo || "—"}</td>
+                  <td>{j.tipo_declaracion || "—"}</td>
+                  <td>
                     <Badge tone="ok">
                       {j.match_confidence === "curated_manual" ? "Curado" : "Verificado"}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2.5 whitespace-nowrap">
+                  <td style={{ whiteSpace: "nowrap" }}>
                     {j.url_pdf ? (
-                      <div className="flex items-center gap-2">
-                        <a
-                          href={safeUrl(j.url_pdf)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-cyan-800 hover:underline"
-                        >
+                      <div className="hub-inline-links">
+                        <a href={safeUrl(j.url_pdf)} target="_blank" rel="noopener noreferrer">
                           PDF ↗
                         </a>
                         <button
@@ -133,7 +130,7 @@ function JutepSection({
                                 .join(" · "),
                             })
                           }
-                          className="rounded-full border border-cyan-200 bg-cyan-50 px-2.5 py-0.5 text-xs font-medium text-cyan-800 hover:bg-cyan-100"
+                          className="hub-mini-btn"
                         >
                           Resumir IA
                         </button>
@@ -170,16 +167,16 @@ function PedidosSection({
       subtitle="Separación determinista de coautores; solo se vinculan coincidencias únicas en la nómina de Legislatura 50."
     >
       {ped.disponible ? (
-        <div className="space-y-4">
+        <div className="uc-inline-stack">
           {ped.por_organismo && ped.por_organismo.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="hub-ue-chips">
               {ped.por_organismo.map((o) =>
                 o.organismo_slug ? (
                   <HubLink
                     key={o.organismo_slug}
                     href={`/organismo/${o.organismo_slug}`}
                     onNavigate={onNavigate}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 hover:border-cyan-300 hover:bg-cyan-50"
+                    className="hub-chip"
                   >
                     {o.organismo_nombre} ({fmtInt(o.cantidad)})
                   </HubLink>
@@ -192,46 +189,41 @@ function PedidosSection({
             </div>
           ) : null}
           <DataTableRegion label="Pedidos de informes del legislador">
-            <table className="w-full min-w-[700px] border-collapse text-left">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+            <table className="hub-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2">Fecha</th>
-                  <th className="px-4 py-2">Organismo consultado</th>
-                  <th className="px-4 py-2">Tema</th>
-                  <th className="px-4 py-2">Estado</th>
-                  <th className="px-4 py-2">Docs</th>
+                  <th>Fecha</th>
+                  <th>Organismo consultado</th>
+                  <th>Tema</th>
+                  <th>Estado</th>
+                  <th>Docs</th>
                 </tr>
               </thead>
               <tbody>
                 {(ped.items ?? []).map((p, idx) => (
-                  <tr key={`${p.fecha ?? ""}-${idx}`} className="border-t border-slate-100 text-sm">
-                    <td className="px-4 py-2.5 whitespace-nowrap">{fmtDate(p.fecha)}</td>
-                    <td className="px-4 py-2.5">
+                  <tr key={`${p.fecha ?? ""}-${idx}`}>
+                    <td style={{ whiteSpace: "nowrap" }}>{fmtDate(p.fecha)}</td>
+                    <td>
                       {p.organismo_slug ? (
-                        <HubLink
-                          href={`/organismo/${p.organismo_slug}`}
-                          onNavigate={onNavigate}
-                          className="text-cyan-800 hover:underline"
-                        >
+                        <HubLink href={`/organismo/${p.organismo_slug}`} onNavigate={onNavigate}>
                           {p.organismo_nombre}
                         </HubLink>
                       ) : (
                         p.organismo_nombre
                       )}
                     </td>
-                    <td className="px-4 py-2.5">{p.tema}</td>
-                    <td className="px-4 py-2.5">
+                    <td>{p.tema}</td>
+                    <td>
                       <Badge tone={statusBadgeTone(p.estado)}>{p.estado}</Badge>
                     </td>
-                    <td className="px-4 py-2.5 whitespace-nowrap">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      <div className="hub-inline-links">
                         {p.url_oficio ? (
                           <>
                             <a
                               href={safeUrl(p.url_oficio)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-cyan-800 hover:underline"
                             >
                               Oficio ↗
                             </a>
@@ -244,7 +236,7 @@ function PedidosSection({
                                   context: `Pedido de informes de ${name}`,
                                 })
                               }
-                              className="rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-xs font-medium text-cyan-800 hover:bg-cyan-100"
+                              className="hub-mini-btn"
                             >
                               IA
                             </button>
@@ -256,7 +248,6 @@ function PedidosSection({
                               href={safeUrl(p.url_contestacion)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-cyan-800 hover:underline"
                             >
                               Resp. ↗
                             </a>
@@ -269,7 +260,7 @@ function PedidosSection({
                                   context: `Respuesta a pedido de ${name}`,
                                 })
                               }
-                              className="rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-xs font-medium text-cyan-800 hover:bg-cyan-100"
+                              className="hub-mini-btn"
                             >
                               IA
                             </button>
@@ -308,41 +299,39 @@ function PersonaHeader({
         ]}
         onNavigate={onNavigate}
       />
-      <header>
-        <div className="flex flex-wrap gap-2">
-          <Badge tone="accent">
-            {id.camara} · Leg. {id.legislatura}
-          </Badge>
-          {id.cargo ? <Badge tone="ok">{id.cargo}</Badge> : null}
-          {id.partido ? <Badge>{fmtPartido(id.partido)}</Badge> : null}
-          {id.departamento && id.departamento !== "Nacional" ? (
-            <Badge>{id.departamento}</Badge>
-          ) : null}
-          {id.hoja_votacion ? <Badge>Lista {id.hoja_votacion}</Badge> : null}
+      <div className="hub-profile-head">
+        <div>
+          <div className="hub-inline-links">
+            <Badge tone="accent">
+              {id.camara} · Leg. {id.legislatura}
+            </Badge>
+            {id.cargo ? <Badge tone="ok">{id.cargo}</Badge> : null}
+            {id.partido ? <Badge>{fmtPartido(id.partido)}</Badge> : null}
+            {id.departamento && id.departamento !== "Nacional" ? (
+              <Badge>{id.departamento}</Badge>
+            ) : null}
+            {id.hoja_votacion ? <Badge>Lista {id.hoja_votacion}</Badge> : null}
+          </div>
+          <h1 className="hub-profile-title">{id.canonical_name}</h1>
+          <p className="hub-profile-sub">
+            Nómina oficial: {id.nombre_oficial}
+            {id.sustituciones ? ` · ${id.sustituciones}` : ""}
+          </p>
         </div>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {id.canonical_name}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Nómina oficial: {id.nombre_oficial}
-          {id.sustituciones ? ` · ${id.sustituciones}` : ""}
-        </p>
-        <div className="mt-3">
-          <button
-            type="button"
-            onClick={() =>
-              onNavigate(
-                buildAssistantHref(
-                  `Resumí la actividad pública registrada de ${id.canonical_name} (${id.camara}).`,
-                ),
-              )
-            }
-            className="rounded-full border border-cyan-300 bg-cyan-50 px-3.5 py-1.5 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
-          >
-            Explicar con Asistente IA
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          className="hub-ai-btn"
+          onClick={() =>
+            onNavigate(
+              buildAssistantHref(
+                `Resumí la actividad pública registrada de ${id.canonical_name} (${id.camara}).`,
+              ),
+            )
+          }
+        >
+          Explicar con Asistente IA
+        </button>
+      </div>
     </>
   );
 }
@@ -351,7 +340,7 @@ function PersonaKpis({ d }: { d: PersonaProfileResponse }) {
   const isSenado = d.identidad.camara.includes("Senadores");
   const esc = d.escala_salarial_cargo;
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="hub-kpi-grid">
       <KpiCard
         label="Asistencia a sesiones"
         value={d.asistencias.disponible ? `${d.asistencias.porcentaje_asistencias}%` : "No disponible"}
@@ -423,27 +412,25 @@ export function PersonaPage({
   }, [slug]);
 
   if (loading) {
-    return <p className="py-6 text-sm text-slate-500">Cargando ficha oficial del legislador/a…</p>;
+    return <div className="hub-loading">Cargando ficha oficial del legislador/a…</div>;
   }
   if (!fetched?.data) {
     return (
       <Notice tone="danger">
-        <h1 className="text-lg font-semibold">Legislador/a no encontrado/a</h1>
-        <p className="mt-1">{fetched?.error ?? "Legislador no encontrado."}</p>
-        <HubLink
-          href="/personas"
-          onNavigate={onNavigate}
-          className="mt-3 inline-flex rounded-full border border-current/25 bg-white px-3.5 py-1 text-xs font-medium hover:bg-slate-50"
-        >
-          Ver nómina de Legisladores
-        </HubLink>
+        <h1 className="hub-profile-title">Legislador/a no encontrado/a</h1>
+        <p className="hub-profile-sub">{fetched?.error ?? "Legislador no encontrado."}</p>
+        <div style={{ marginTop: 12 }}>
+          <HubLink href="/personas" onNavigate={onNavigate} className="hub-chip">
+            Ver nómina de Legisladores
+          </HubLink>
+        </div>
       </Notice>
     );
   }
 
   const d = fetched.data;
   return (
-    <div className="space-y-6">
+    <>
       <PersonaHeader id={d.identidad} onNavigate={onNavigate} />
       <PersonaKpis d={d} />
       <AsistenciasSection asist={d.asistencias} />
@@ -468,12 +455,12 @@ export function PersonaPage({
         subtitle="Qué información no está cruzada automáticamente en esta ficha y por qué:"
         badge={<Badge tone="warn">Alcance</Badge>}
       >
-        <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-700">
+        <ul className="hub-dialog-list">
           {(d.brechas_conocidas ?? []).map((b) => (
             <li key={b}>{b}</li>
           ))}
         </ul>
       </SectionCard>
-    </div>
+    </>
   );
 }

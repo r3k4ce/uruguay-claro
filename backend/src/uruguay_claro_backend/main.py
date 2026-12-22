@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
@@ -48,6 +49,14 @@ _SPA_PATHS: tuple[str, ...] = (
 )
 
 
+_PUBLIC_FILES: tuple[str, ...] = (
+    "/favicon.svg",
+    "/logo.svg",
+    "/logo.png",
+    "/manifest.json",
+)
+
+
 def create_app(frontend_dist: Path | None = None) -> FastAPI:
     """Create and configure the FastAPI application serving API routes and ``frontend/dist``."""
     dist_dir = frontend_dist if frontend_dist is not None else get_frontend_dist_dir()
@@ -75,6 +84,25 @@ def create_app(frontend_dist: Path | None = None) -> FastAPI:
 
     for route_path in _SPA_PATHS:
         application.add_api_route(route_path, _serve_spa, methods=["GET"], include_in_schema=False)
+
+    for public_path in _PUBLIC_FILES:
+        file_name = public_path.lstrip("/")
+
+        def _make_public_handler(name: str) -> Callable[[], FileResponse]:
+            def _serve_public() -> FileResponse:
+                target = dist_dir / name
+                if not target.is_file():
+                    raise HTTPException(status_code=404, detail="Recurso no encontrado.")
+                return FileResponse(str(target))
+
+            return _serve_public
+
+        application.add_api_route(
+            public_path,
+            _make_public_handler(file_name),
+            methods=["GET"],
+            include_in_schema=False,
+        )
 
     return application
 

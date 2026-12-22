@@ -20,8 +20,8 @@ function EjecucionBody({
       ? `Variación: ${variacion > 0 ? "+" : ""}${variacion}%`
       : "—";
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <div className="uc-inline-stack">
+      <div className="hub-kpi-grid" style={{ marginBottom: 0 }}>
         <KpiCard
           label="Crédito vigente 2025"
           value={fmtMoney(ejec.credito_vigente, "UYU", true)}
@@ -40,27 +40,23 @@ function EjecucionBody({
       </div>
       {ejec.top_programas && ejec.top_programas.length > 0 ? (
         <DataTableRegion label="Principales programas ejecutados 2025">
-          <table className="w-full min-w-[540px] border-collapse text-left">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+          <table className="hub-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2">Programa</th>
-                <th className="px-4 py-2 text-right">Crédito 2025</th>
-                <th className="px-4 py-2 text-right">Ejecutado 2025</th>
-                <th className="px-4 py-2 text-right">%</th>
+                <th>Programa</th>
+                <th className="hub-num">Crédito 2025</th>
+                <th className="hub-num">Ejecutado 2025</th>
+                <th className="hub-num">%</th>
               </tr>
             </thead>
             <tbody>
               {ejec.top_programas.map((p) => (
-                <tr key={p.programa} className="border-t border-slate-100 text-sm">
-                  <td className="px-4 py-2">{p.programa}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {fmtMoney(p.credito, "UYU", true)}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {fmtMoney(p.obligado, "UYU", true)}
-                  </td>
-                  <td className="px-4 py-2 text-right font-semibold tabular-nums">
-                    {p.ejecucion_pct}%
+                <tr key={p.programa}>
+                  <td>{p.programa}</td>
+                  <td className="hub-num">{fmtMoney(p.credito, "UYU", true)}</td>
+                  <td className="hub-num">{fmtMoney(p.obligado, "UYU", true)}</td>
+                  <td className="hub-num">
+                    <strong>{p.ejecucion_pct}%</strong>
                   </td>
                 </tr>
               ))}
@@ -90,7 +86,11 @@ function EjecucionSection({
         )
       }
     >
-      {isAvailable && ejec ? <EjecucionBody ejec={ejec} /> : <GapNotice message={ejec?.motivo_brecha} />}
+      {isAvailable && ejec ? (
+        <EjecucionBody ejec={ejec} />
+      ) : (
+        <GapNotice message={ejec?.motivo_brecha} />
+      )}
       <TraceFooter trace={ejec} />
     </SectionCard>
   );
@@ -110,28 +110,29 @@ function PresupuestoProyectadoSection({
       badge={<Badge>Proyectado · no ejecutado</Badge>}
     >
       {pres.disponible ? (
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="uc-inline-stack">
+          <div className="hub-year-grid">
             {Object.entries(years).map(([yr, val]) => (
-              <KpiCard key={yr} label={`${yr} (UYU)`} value={fmtMoney(val, "UYU", true)} />
+              <div key={yr} className="hub-year-cell">
+                <div className="yr">{yr} (UYU)</div>
+                <div className="val">{fmtMoney(val, "UYU", true)}</div>
+              </div>
             ))}
           </div>
           {pres.top_programas_2026 && pres.top_programas_2026.length > 0 ? (
             <DataTableRegion label="Programas proyectados 2026">
-              <table className="w-full min-w-[460px] border-collapse text-left">
-                <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+              <table className="hub-table">
+                <thead>
                   <tr>
-                    <th className="px-4 py-2">Programa (2026)</th>
-                    <th className="px-4 py-2 text-right">Crédito proyectado (UYU)</th>
+                    <th>Programa (2026)</th>
+                    <th className="hub-num">Crédito proyectado (UYU)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pres.top_programas_2026.map((pr) => (
-                    <tr key={pr.programa} className="border-t border-slate-100 text-sm">
-                      <td className="px-4 py-2">{pr.programa}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">
-                        {fmtMoney(pr.monto_2026_uyu, "UYU", false)}
-                      </td>
+                    <tr key={pr.programa}>
+                      <td>{pr.programa}</td>
+                      <td className="hub-num">{fmtMoney(pr.monto_2026_uyu, "UYU", false)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -147,11 +148,7 @@ function PresupuestoProyectadoSection({
   );
 }
 
-export function OrganismoBudgetSections({
-  data,
-}: {
-  data: OrganismoProfileResponse;
-}) {
+export function OrganismoBudgetSections({ data }: { data: OrganismoProfileResponse }) {
   const pue = data.puestos;
   return (
     <>
@@ -162,7 +159,7 @@ export function OrganismoBudgetSections({
         subtitle="Nómina presupuestal de puestos ocupados y vacantes (no incluye contratos tercerizados)."
       >
         {pue.disponible ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="hub-kpi-grid" style={{ marginBottom: 0 }}>
             <KpiCard
               label={`Puestos ocupados (${pue.anio ?? ""})`}
               value={fmtInt(pue.total_ocupados)}

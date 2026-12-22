@@ -17,7 +17,7 @@ function CargoBadges({ item }: { item: PersonaListItem }) {
   const hasSpecialCargo =
     Boolean(item.cargo) && item.cargo !== "Diputado/a" && item.cargo !== "Senador/a";
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="hub-inline-links">
       <Badge tone={isSenado ? "accent" : "neutral"}>{isSenado ? "Senado" : "Diputados"}</Badge>
       {hasSpecialCargo ? <Badge tone="ok">{item.cargo}</Badge> : null}
     </div>
@@ -42,28 +42,22 @@ function PersonaRow({
   onNavigate: (to: string) => void;
 }) {
   return (
-    <tr className="border-t border-slate-100 hover:bg-slate-50">
-      <td className="px-4 py-3 text-sm">
-        <HubLink
-          href={`/persona/${item.slug}`}
-          onNavigate={onNavigate}
-          className="font-medium text-cyan-800 hover:underline"
-        >
+    <tr>
+      <td>
+        <HubLink href={`/persona/${item.slug}`} onNavigate={onNavigate}>
           {item.canonical_name}
         </HubLink>
       </td>
-      <td className="px-4 py-3 text-sm">
+      <td>
         <CargoBadges item={item} />
       </td>
-      <td className="px-4 py-3 text-sm text-slate-700">{fmtPartido(item.partido) || "—"}</td>
-      <td className="px-4 py-3 text-sm text-slate-600">{item.departamento || "—"}</td>
-      <td className="px-4 py-3 text-right text-sm text-slate-900 tabular-nums">
-        {item.asistencia_pct != null ? `${item.asistencia_pct}%` : "—"}
-      </td>
-      <td className="px-4 py-3 text-right text-sm">
+      <td>{fmtPartido(item.partido) || "—"}</td>
+      <td>{item.departamento || "—"}</td>
+      <td className="hub-num">{item.asistencia_pct != null ? `${item.asistencia_pct}%` : "—"}</td>
+      <td className="hub-num">
         {item.ddjj_count > 0 ? <Badge tone="ok">{fmtInt(item.ddjj_count)}</Badge> : "—"}
       </td>
-      <td className="px-4 py-3 text-right text-sm text-slate-900 tabular-nums">
+      <td className="hub-num">
         <PedidosCell item={item} />
       </td>
     </tr>
@@ -80,7 +74,7 @@ function PersonasResults({
   onNavigate: (to: string) => void;
 }) {
   if (loading) {
-    return <p className="py-4 text-sm text-slate-500">Consultando legisladores…</p>;
+    return <div className="hub-loading">Consultando legisladores…</div>;
   }
   if (fetched?.error) {
     return <Notice tone="warn">{fetched.error}</Notice>;
@@ -90,19 +84,21 @@ function PersonasResults({
     return <Notice>No se encontraron legisladores con esos filtros.</Notice>;
   }
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-slate-500">{fmtInt(data.total)} legisladores/suplentes</p>
+    <>
+      <p className="hub-section-sub" style={{ marginBottom: 8 }}>
+        {fmtInt(data.total)} legisladores/suplentes
+      </p>
       <DataTableRegion label="Nómina de legisladores">
-        <table className="w-full min-w-[720px] border-collapse text-left">
-          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+        <table className="hub-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5">Legislador/a</th>
-              <th className="px-4 py-2.5">Cámara / Cargo</th>
-              <th className="px-4 py-2.5">Partido</th>
-              <th className="px-4 py-2.5">Depto.</th>
-              <th className="px-4 py-2.5 text-right">Asistencia</th>
-              <th className="px-4 py-2.5 text-right">DDJJ</th>
-              <th className="px-4 py-2.5 text-right">Pedidos</th>
+              <th>Legislador/a</th>
+              <th>Cámara / Cargo</th>
+              <th>Partido</th>
+              <th>Depto.</th>
+              <th className="hub-num">Asistencia</th>
+              <th className="hub-num">DDJJ</th>
+              <th className="hub-num">Pedidos</th>
             </tr>
           </thead>
           <tbody>
@@ -112,7 +108,7 @@ function PersonasResults({
           </tbody>
         </table>
       </DataTableRegion>
-    </div>
+    </>
   );
 }
 
@@ -149,47 +145,36 @@ export function PersonasPage({ onNavigate }: { onNavigate: (to: string) => void 
   }, [debouncedQ, camara, partido, queryKey]);
 
   return (
-    <div className="space-y-5">
+    <>
       <Breadcrumb
         items={[{ label: "Inicio", href: "/" }, { label: "Legisladores" }]}
         onNavigate={onNavigate}
       />
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Legisladores — Parlamento (Leg. 50)
-        </h1>
-        <p className="mt-1.5 text-sm text-slate-600">
-          Cámara de Senadores y Cámara de Representantes con asistencias a sesiones, pedidos de
-          informes (Diputados) y declaraciones juradas digitales de JUTEP vinculadas sin falsos
-          positivos.
-        </p>
-      </header>
+      <div className="hub-profile-head">
+        <div>
+          <h1 className="hub-profile-title">Legisladores — Parlamento (Leg. 50)</h1>
+          <p className="hub-profile-sub">
+            Cámara de Senadores y Cámara de Representantes con asistencias a sesiones, pedidos de
+            informes (Diputados) y declaraciones juradas digitales de JUTEP vinculadas sin falsos
+            positivos.
+          </p>
+        </div>
+      </div>
 
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-3">
+      <div className="hub-filters">
         <input
           type="search"
           aria-label="Buscar legislador"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar por nombre o apellido…"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-cyan-700 focus:ring-2 focus:ring-cyan-100 focus:outline-none"
         />
-        <select
-          aria-label="Cámara"
-          value={camara}
-          onChange={(e) => setCamara(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
+        <select aria-label="Cámara" value={camara} onChange={(e) => setCamara(e.target.value)}>
           <option value="">Todas las cámaras</option>
           <option value="senadores">Cámara de Senadores</option>
           <option value="diputados">Cámara de Representantes</option>
         </select>
-        <select
-          aria-label="Partido"
-          value={partido}
-          onChange={(e) => setPartido(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
+        <select aria-label="Partido" value={partido} onChange={(e) => setPartido(e.target.value)}>
           <option value="">Todos los partidos</option>
           <option value="Frente Amplio">Frente Amplio</option>
           <option value="Partido Nacional">Partido Nacional</option>
@@ -200,9 +185,9 @@ export function PersonasPage({ onNavigate }: { onNavigate: (to: string) => void 
         </select>
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <section className="hub-section">
         <PersonasResults loading={loading} fetched={fetched} onNavigate={onNavigate} />
       </section>
-    </div>
+    </>
   );
 }

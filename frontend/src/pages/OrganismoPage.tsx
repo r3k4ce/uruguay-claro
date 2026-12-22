@@ -38,24 +38,20 @@ function ChildUesSection({
       title={`Unidades Ejecutoras dependientes (${fmtInt(ues.length)})`}
       subtitle="Los totales de esta ficha ya consolidan todas sus Unidades Ejecutoras sin doble conteo. Podés abrir cada una:"
     >
-      <div className="flex flex-wrap gap-2">
+      <div className="hub-ue-chips">
         {visible.map((u) => (
           <HubLink
             key={u.slug}
             href={`/organismo/${u.slug}`}
             onNavigate={onNavigate}
-            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 hover:border-cyan-300 hover:bg-cyan-50"
+            className="hub-chip"
           >
             {u.short_name || u.canonical_name}
             {u.compras_count ? ` (${fmtInt(u.compras_count)})` : ""}
           </HubLink>
         ))}
         {!expanded && ues.length > 24 ? (
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            className="rounded-full border border-cyan-300 bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-800 hover:bg-cyan-100"
-          >
+          <button type="button" onClick={() => setExpanded(true)} className="hub-chip is-active">
             Ver todas ({fmtInt(ues.length)})
           </button>
         ) : null}
@@ -87,55 +83,51 @@ function OrganismoHeader({
   return (
     <>
       <Breadcrumb items={crumbs} onNavigate={onNavigate} />
-      <header>
-        <div className="flex flex-wrap gap-2">
-          <Badge tone="accent">
-            {id.entity_type === "ue" ? "Unidad Ejecutora" : id.clasificacion || "Organismo público"}
-          </Badge>
-          {id.inciso_cod ? (
-            <Badge>
-              Inciso {id.inciso_cod}
-              {id.ue_cod ? ` · UE ${id.ue_cod}` : ""}
+      <div className="hub-profile-head">
+        <div>
+          <div className="hub-inline-links">
+            <Badge tone="accent">
+              {id.entity_type === "ue"
+                ? "Unidad Ejecutora"
+                : id.clasificacion || "Organismo público"}
             </Badge>
-          ) : null}
-          {id.short_name ? <Badge>{id.short_name}</Badge> : null}
+            {id.inciso_cod ? (
+              <Badge>
+                Inciso {id.inciso_cod}
+                {id.ue_cod ? ` · UE ${id.ue_cod}` : ""}
+              </Badge>
+            ) : null}
+            {id.short_name ? <Badge>{id.short_name}</Badge> : null}
+          </div>
+          <h1 className="hub-profile-title">{id.canonical_name}</h1>
+          <p className="hub-profile-sub">
+            {id.parent ? (
+              <>
+                Dependiente de{" "}
+                <HubLink href={`/organismo/${id.parent.slug}`} onNavigate={onNavigate}>
+                  {id.parent.canonical_name}
+                </HubLink>
+                .
+              </>
+            ) : (
+              "Ficha unificada determinista con fuentes oficiales enlazadas."
+            )}
+          </p>
         </div>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {id.canonical_name}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {id.parent ? (
-            <>
-              Dependiente de{" "}
-              <HubLink
-                href={`/organismo/${id.parent.slug}`}
-                onNavigate={onNavigate}
-                className="text-cyan-800 hover:underline"
-              >
-                {id.parent.canonical_name}
-              </HubLink>
-              .
-            </>
-          ) : (
-            "Ficha unificada determinista con fuentes oficiales enlazadas."
-          )}
-        </p>
-        <div className="mt-3">
-          <button
-            type="button"
-            onClick={() =>
-              onNavigate(
-                buildAssistantHref(
-                  `Explicame con citas oficiales qué hace ${id.canonical_name}, cuál es su presupuesto o alcance y qué compras o controles relevantes tiene.`,
-                ),
-              )
-            }
-            className="rounded-full border border-cyan-300 bg-cyan-50 px-3.5 py-1.5 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
-          >
-            Explicar con Asistente IA
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          className="hub-ai-btn"
+          onClick={() =>
+            onNavigate(
+              buildAssistantHref(
+                `Explicame con citas oficiales qué hace ${id.canonical_name}, cuál es su presupuesto o alcance y qué compras o controles relevantes tiene.`,
+              ),
+            )
+          }
+        >
+          Explicar con Asistente IA
+        </button>
+      </div>
     </>
   );
 }
@@ -181,20 +173,18 @@ export function OrganismoPage({
   }, [slug, selectedYear, queryKey]);
 
   if (loading) {
-    return <p className="py-6 text-sm text-slate-500">Cargando ficha oficial del organismo…</p>;
+    return <div className="hub-loading">Cargando ficha oficial del organismo…</div>;
   }
   if (!fetched?.data) {
     return (
       <Notice tone="danger">
-        <h1 className="text-lg font-semibold">Organismo no encontrado</h1>
-        <p className="mt-1">{fetched?.error ?? "Organismo no encontrado."}</p>
-        <HubLink
-          href="/organismos"
-          onNavigate={onNavigate}
-          className="mt-3 inline-flex rounded-full border border-current/25 bg-white px-3.5 py-1 text-xs font-medium hover:bg-slate-50"
-        >
-          Ver directorio de organismos
-        </HubLink>
+        <h1 className="hub-profile-title">Organismo no encontrado</h1>
+        <p className="hub-profile-sub">{fetched?.error ?? "Organismo no encontrado."}</p>
+        <div style={{ marginTop: 12 }}>
+          <HubLink href="/organismos" onNavigate={onNavigate} className="hub-chip">
+            Ver directorio de organismos
+          </HubLink>
+        </div>
       </Notice>
     );
   }
@@ -206,7 +196,7 @@ export function OrganismoPage({
   }
 
   return (
-    <div className="space-y-6">
+    <>
       <OrganismoHeader id={d.identidad} onNavigate={onNavigate} />
       <ChildUesSection ues={d.identidad.child_ues ?? []} onNavigate={onNavigate} />
       <OrganismoComprasSection
@@ -221,6 +211,6 @@ export function OrganismoPage({
         onNavigate={onNavigate}
         onOpenPdfSummary={onOpenPdfSummary}
       />
-    </div>
+    </>
   );
 }

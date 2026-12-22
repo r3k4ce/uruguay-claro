@@ -1,36 +1,53 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import AppShell from "./AppShell";
 
 afterEach(() => {
   cleanup();
+  document.documentElement.removeAttribute("data-theme");
+  window.localStorage.clear();
 });
 
-test("renders 7 Hub-first navigation links and marks Herramientas or Asistente IA active", () => {
-  const { rerender } = render(
-    <AppShell health={null} activeNavHref="/herramientas">
+test("renders original topbar nav, Más herramientas menu, drawer, and dark/light theme toggle", () => {
+  const onNavigate = vi.fn();
+  render(
+    <AppShell
+      health={{ status: "ok", project: "uruguay-claro" }}
+      activeNavHref="/herramientas"
+      onNavigate={onNavigate}
+    >
       <p>Contenido</p>
     </AppShell>,
   );
 
   const nav = screen.getByRole("navigation", { name: "Navegación principal" });
-  const links = nav.querySelectorAll("a");
-  expect(links).toHaveLength(7);
-  expect(screen.getByRole("link", { name: "Herramientas" })).toHaveAttribute(
+  expect(within(nav).getByRole("link", { name: "Asistente IA" })).toBeInTheDocument();
+  expect(within(nav).getByRole("button", { name: /Más herramientas/i })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  expect(screen.getByRole("link", { name: "Asistente IA" })).not.toHaveAttribute("aria-current");
-
-  rerender(
-    <AppShell health={{ status: "ok", project: "uruguay-claro" }} activeNavHref="/asistente">
-      <p>Contenido</p>
-    </AppShell>,
-  );
-  expect(screen.getByRole("link", { name: "Asistente IA" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  expect(screen.getByRole("link", { name: "Herramientas" })).not.toHaveAttribute("aria-current");
   expect(screen.getByText("Backend: uruguay-claro ok")).toBeInTheDocument();
+
+  // Open and navigate via Más herramientas menu
+  const moreBtn = within(nav).getByRole("button", { name: /Más herramientas/i });
+  fireEvent.click(moreBtn);
+  const menu = screen.getByRole("menu", { name: "Más herramientas" });
+  expect(menu).not.toHaveAttribute("hidden");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /Calculadoras Uruguay/i }));
+  expect(onNavigate).toHaveBeenCalledWith("/calculadoras");
+  expect(menu).toHaveAttribute("hidden");
+
+  // Open and close off-canvas drawer
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
+  expect(document.getElementById("app-shell")).toHaveClass("drawer-open");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar menú" }));
+  expect(document.getElementById("app-shell")).not.toHaveClass("drawer-open");
+
+  // Toggle dark/light theme
+  const themeBtns = screen.getAllByRole("button", { name: "Cambiar tema claro/oscuro" });
+  fireEvent.click(themeBtns[0] as HTMLElement);
+  expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  expect(window.localStorage.getItem("uc_theme")).toBe("dark");
+  fireEvent.click(themeBtns[0] as HTMLElement);
+  expect(document.documentElement.getAttribute("data-theme")).toBeNull();
 });

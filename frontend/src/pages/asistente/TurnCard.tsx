@@ -18,26 +18,27 @@ function WidgetsRow({
     return null;
   }
   return (
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="answer-widgets-grid">
       {widgets.map((widget, idx) => {
         const href = widgetViewToHref(widget.view);
         const body = (
           <>
-            <span className="text-[11px] font-medium text-slate-500">{widget.label}</span>
-            <span className="mt-0.5 text-base font-semibold text-slate-900 tabular-nums">
-              {widget.value}
-            </span>
-            {widget.sub ? <span className="text-[11px] text-slate-500">{widget.sub}</span> : null}
+            <span className="widget-label">{widget.label}</span>
+            <span className="widget-value">{widget.value}</span>
+            {widget.sub ? <span className="widget-sub">{widget.sub}</span> : null}
           </>
         );
-        const cls =
-          "flex flex-col rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition-colors hover:border-cyan-300 hover:bg-cyan-50/40";
         return href ? (
-          <HubLink key={`${widget.label}-${idx}`} href={href} onNavigate={onNavigate} className={cls}>
+          <HubLink
+            key={`${widget.label}-${idx}`}
+            href={href}
+            onNavigate={onNavigate}
+            className="answer-widget-card"
+          >
             {body}
           </HubLink>
         ) : (
-          <div key={`${widget.label}-${idx}`} className={cls}>
+          <div key={`${widget.label}-${idx}`} className="answer-widget-card">
             {body}
           </div>
         );
@@ -51,26 +52,21 @@ function ResearchTrace({ turn }: { turn: ChatTurn }) {
     return null;
   }
   return (
-    <details
-      open={turn.streaming}
-      className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs"
-    >
-      <summary className="cursor-pointer font-medium text-slate-700">
+    <details open={turn.streaming} className="hub-dialog-details">
+      <summary>
         Traza de investigación ({turn.steps.length} paso{turn.steps.length === 1 ? "" : "s"})
       </summary>
-      <ul className="mt-2 space-y-1 text-slate-600">
+      <ul className="hub-dialog-list" style={{ marginTop: 8, marginBottom: 0 }}>
         {turn.steps.map((step, idx) => (
           <li key={`${step.id ?? step.label ?? idx}-${idx}`}>
-            <span className="font-medium text-slate-800">
-              {step.label || step.tool || "Consulta oficial"}
-            </span>
+            <strong>{step.label || step.tool || "Consulta oficial"}</strong>
             {step.summary ? ` — ${step.summary}` : ""}
           </li>
         ))}
         {turn.roundNotes.map((rn, idx) => {
           const text = rn.text || rn.note || "";
           return text ? (
-            <li key={`note-${idx}`} className="italic text-slate-500">
+            <li key={`note-${idx}`} style={{ fontStyle: "italic", color: "var(--ink-muted)" }}>
               {text}
             </li>
           ) : null;
@@ -91,26 +87,21 @@ function CitationsList({
     return null;
   }
   return (
-    <div className="space-y-1.5 border-t border-slate-100 pt-3">
-      <h3 className="text-xs font-semibold text-slate-600 uppercase">Fuentes citadas</h3>
-      <ul className="space-y-1.5 text-xs">
+    <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+      <div className="hub-kpi-label">Fuentes citadas</div>
+      <ul className="uc-cite-list">
         {citations.map((cit) => {
           const href = safeUrl(cit.url);
           const isPdf = cit.tipo === "pdf" || /\.pdf(\?|$)/i.test(cit.url);
           return (
-            <li key={`${cit.index}-${cit.url}`} className="flex flex-wrap items-center gap-2">
+            <li key={`${cit.index}-${cit.url}`} className="uc-cite-item">
               <Badge>[{cit.index}]</Badge>
               {href !== "#" ? (
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-cyan-800 hover:underline"
-                >
+                <a href={href} target="_blank" rel="noopener noreferrer">
                   {cit.title || cit.url} ↗
                 </a>
               ) : (
-                <span className="text-slate-700">{cit.title || "Fuente oficial"}</span>
+                <span>{cit.title || "Fuente oficial"}</span>
               )}
               {isPdf && href !== "#" ? (
                 <button
@@ -122,7 +113,7 @@ function CitationsList({
                       context: "Fuente citada en Asistente IA",
                     })
                   }
-                  className="rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[11px] font-medium text-cyan-800 hover:bg-cyan-100"
+                  className="hub-mini-btn"
                 >
                   Resumir IA
                 </button>
@@ -170,17 +161,12 @@ function TtsControl({ text }: { text: string }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={() => void handlePlay()}
-        disabled={loading}
-        className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-      >
+    <div className="hub-inline-links">
+      <button type="button" onClick={() => void handlePlay()} disabled={loading} className="hub-chip">
         {loading ? "Generando audio…" : "Escuchar"}
       </button>
-      {audioUrl ? <audio controls src={audioUrl} className="h-8 max-w-full" /> : null}
-      {error ? <span className="text-xs text-rose-700">{error}</span> : null}
+      {audioUrl ? <audio controls src={audioUrl} style={{ height: 32, maxWidth: "100%" }} /> : null}
+      {error ? <span style={{ fontSize: 12, color: "var(--danger)" }}>{error}</span> : null}
     </div>
   );
 }
@@ -197,21 +183,17 @@ export function TurnCard({
   onOpenPdfSummary: (req: PdfSummaryRequest) => void;
 }) {
   return (
-    <article className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="text-base font-semibold text-slate-900">{turn.question}</h2>
-        <div className="flex flex-wrap gap-1.5">
+    <article className="hub-section uc-inline-stack">
+      <div className="hub-section-head" style={{ marginBottom: 0 }}>
+        <h2 className="hub-section-title">{turn.question}</h2>
+        <div className="hub-inline-links">
           <Badge>{turn.mode === "detallado" ? "Detallado" : "Simple"}</Badge>
           {turn.model ? <Badge tone="accent">{turn.model}</Badge> : null}
         </div>
-      </header>
+      </div>
 
       {turn.streaming && turn.statusText ? (
-        <p
-          role="status"
-          aria-live="polite"
-          className="rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs font-medium text-cyan-900"
-        >
+        <p role="status" aria-live="polite" className="hub-notice hub-notice-privacy">
           {turn.statusText}
         </p>
       ) : null}
@@ -227,15 +209,18 @@ export function TurnCard({
       {!turn.streaming && turn.answer ? <TtsControl text={turn.answer} /> : null}
 
       {turn.followups.length > 0 ? (
-        <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+        <div className="followups-box">
           {turn.followups.map((item) => (
             <button
               key={item}
               type="button"
               onClick={() => onFollowUp(item)}
-              className="rounded-full border border-cyan-200 bg-cyan-50/60 px-3 py-1 text-xs font-medium text-cyan-900 hover:bg-cyan-100"
+              className="followup-row"
             >
-              {item}
+              <span>{item}</span>
+              <span className="followup-plus" aria-hidden="true">
+                +
+              </span>
             </button>
           ))}
         </div>

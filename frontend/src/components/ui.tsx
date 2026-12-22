@@ -4,20 +4,20 @@ import { fmtDate, fmtInt, fmtMoney, pluralAdj, safeUrl, type BadgeTone } from ".
 import { HubLink } from "./HubLink";
 
 const BADGE_CLASSES = new Map<BadgeTone, string>([
-  ["neutral", "border-slate-200 bg-slate-100 text-slate-700"],
-  ["accent", "border-cyan-200 bg-cyan-50 text-cyan-800"],
-  ["ok", "border-emerald-200 bg-emerald-50 text-emerald-800"],
-  ["warn", "border-amber-200 bg-amber-50 text-amber-800"],
-  ["danger", "border-rose-200 bg-rose-50 text-rose-800"],
+  ["neutral", ""],
+  ["accent", " hub-badge-accent"],
+  ["ok", " hub-badge-ok"],
+  ["warn", " hub-badge-warn"],
+  ["danger", " hub-badge-danger"],
 ]);
 
 type NoticeTone = "info" | "warn" | "privacy" | "danger";
 
 const NOTICE_CLASSES = new Map<NoticeTone, string>([
-  ["info", "border-slate-200 bg-slate-50 text-slate-700"],
-  ["warn", "border-amber-200 bg-amber-50 text-amber-900"],
-  ["privacy", "border-cyan-200 bg-cyan-50 text-cyan-900"],
-  ["danger", "border-rose-200 bg-rose-50 text-rose-900"],
+  ["info", ""],
+  ["warn", " hub-notice-warn"],
+  ["privacy", " hub-notice-privacy"],
+  ["danger", " hub-notice-danger"],
 ]);
 
 export function Badge({
@@ -29,12 +29,9 @@ export function Badge({
   title?: string;
   children: ReactNode;
 }) {
-  const cls = BADGE_CLASSES.get(tone) ?? "border-slate-200 bg-slate-100 text-slate-700";
+  const extra = BADGE_CLASSES.get(tone) ?? "";
   return (
-    <span
-      title={title}
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${cls}`}
-    >
+    <span title={title} className={`hub-badge${extra}`}>
       {children}
     </span>
   );
@@ -52,10 +49,10 @@ export function KpiCard({
   className?: string;
 }) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white p-4 shadow-xs ${className}`}>
-      <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{label}</p>
-      <p className="mt-1.5 text-xl font-semibold text-slate-900 tabular-nums">{value}</p>
-      {sub ? <p className="mt-1 text-xs text-slate-500">{sub}</p> : null}
+    <div className={`hub-kpi-card${className ? ` ${className}` : ""}`}>
+      <div className="hub-kpi-label">{label}</div>
+      <div className="hub-kpi-val">{value}</div>
+      {sub ? <div className="hub-kpi-sub">{sub}</div> : null}
     </div>
   );
 }
@@ -77,7 +74,7 @@ export function CurrencyKpiGrid({ totales }: { totales: Record<string, CurrencyT
     return <Badge>Sin montos monetarios registrados</Badge>;
   }
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="hub-kpi-grid">
       {entries.map(([currency, info]) => (
         <KpiCard
           key={currency}
@@ -91,8 +88,8 @@ export function CurrencyKpiGrid({ totales }: { totales: Record<string, CurrencyT
 }
 
 export function Notice({ tone = "info", children }: { tone?: NoticeTone; children: ReactNode }) {
-  const cls = NOTICE_CLASSES.get(tone) ?? "border-slate-200 bg-slate-50 text-slate-700";
-  return <div className={`rounded-xl border px-4 py-3 text-sm leading-6 ${cls}`}>{children}</div>;
+  const extra = NOTICE_CLASSES.get(tone) ?? "";
+  return <div className={`hub-notice${extra}`}>{children}</div>;
 }
 
 export function GapNotice({ message }: { message?: string }) {
@@ -106,20 +103,13 @@ export function GapNotice({ message }: { message?: string }) {
 export function TraceFooter({ trace }: { trace?: TraceMeta | null }) {
   const href = safeUrl(trace?.url_fuente);
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+    <div className="hub-trace">
       <span>
-        <strong className="font-medium text-slate-700">Fuente:</strong>{" "}
-        {trace?.fuente || "Fuente oficial"} ·{" "}
-        <strong className="font-medium text-slate-700">Actualizado:</strong>{" "}
-        {fmtDate(trace?.actualizado_at)}
+        <strong>Fuente:</strong> {trace?.fuente || "Fuente oficial"} ·{" "}
+        <strong>Actualizado:</strong> {fmtDate(trace?.actualizado_at)}
       </span>
       {href !== "#" ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-medium text-cyan-800 hover:underline"
-        >
+        <a href={href} target="_blank" rel="noopener noreferrer">
           Ver registro oficial ↗
         </a>
       ) : null}
@@ -129,12 +119,7 @@ export function TraceFooter({ trace }: { trace?: TraceMeta | null }) {
 
 export function DataTableRegion({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div
-      tabIndex={0}
-      role="region"
-      aria-label={label}
-      className="overflow-x-auto rounded-lg border border-slate-200 focus:ring-2 focus:ring-cyan-600 focus:outline-none"
-    >
+    <div tabIndex={0} role="region" aria-label={label} className="hub-table-wrap">
       {children}
     </div>
   );
@@ -154,14 +139,14 @@ export function SectionCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <section className="hub-section">
+      <div className="hub-section-head">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-          {subtitle ? <p className="mt-1 text-sm text-slate-600">{subtitle}</p> : null}
+          <h2 className="hub-section-title">{title}</h2>
+          {subtitle ? <p className="hub-section-sub">{subtitle}</p> : null}
         </div>
         {badge || actions ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hub-inline-links">
             {badge}
             {actions}
           </div>
@@ -180,16 +165,16 @@ export function Breadcrumb({
   onNavigate: (to: string) => void;
 }) {
   return (
-    <nav aria-label="Ruta de navegación" className="mb-4 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
+    <nav aria-label="Ruta de navegación" className="hub-breadcrumb">
       {items.map((item, idx) => (
         <Fragment key={`${item.label}-${idx}`}>
           {idx > 0 ? <span aria-hidden="true">›</span> : null}
           {item.href ? (
-            <HubLink href={item.href} onNavigate={onNavigate} className="hover:text-slate-900 hover:underline">
+            <HubLink href={item.href} onNavigate={onNavigate}>
               {item.label}
             </HubLink>
           ) : (
-            <span className="font-medium text-slate-800">{item.label}</span>
+            <span>{item.label}</span>
           )}
         </Fragment>
       ))}

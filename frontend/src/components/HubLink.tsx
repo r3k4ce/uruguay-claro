@@ -5,6 +5,7 @@ interface HubLinkProps {
   onNavigate?: (to: string) => void;
   className?: string;
   title?: string;
+  role?: string;
   "aria-current"?: "page" | undefined;
   children: ReactNode;
 }
@@ -14,6 +15,7 @@ export function HubLink({
   onNavigate,
   className,
   title,
+  role,
   "aria-current": ariaCurrent,
   children,
 }: HubLinkProps) {
@@ -34,6 +36,7 @@ export function HubLink({
       onClick={handleClick}
       className={className}
       title={title}
+      role={role}
       aria-current={ariaCurrent}
     >
       {children}

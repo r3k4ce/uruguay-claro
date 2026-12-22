@@ -39,55 +39,45 @@ function TopProveedoresTables({
     return null;
   }
   return (
-    <div className="mt-5 space-y-4">
+    <div className="uc-inline-stack" style={{ marginTop: 14 }}>
       {entries.map(([cur, list]) => (
         <div key={cur}>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-slate-800">
+          <div className="hub-inline-links" style={{ marginBottom: 6 }}>
+            <h3 className="hub-section-title" style={{ fontSize: 14 }}>
               Principales proveedores en <strong>{cur}</strong>
             </h3>
             <Badge>excluye anomalías</Badge>
           </div>
           <DataTableRegion label={`Principales proveedores en ${cur}`}>
-            <table className="w-full min-w-[580px] border-collapse text-left">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+            <table className="hub-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2">Proveedor</th>
-                  <th className="px-4 py-2">RUT / ID</th>
-                  <th className="px-4 py-2 text-right">Adjud.</th>
-                  <th className="px-4 py-2 text-right">Monto ({cur})</th>
-                  <th className="px-4 py-2 text-right">%</th>
+                  <th>Proveedor</th>
+                  <th>RUT / ID</th>
+                  <th className="hub-num">Adjud.</th>
+                  <th className="hub-num">Monto ({cur})</th>
+                  <th className="hub-num">%</th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((p, idx) => (
-                  <tr key={`${p.nombre}-${idx}`} className="border-t border-slate-100 text-sm">
-                    <td className="px-4 py-2">
+                  <tr key={`${p.nombre}-${idx}`}>
+                    <td>
                       {p.slug ? (
-                        <HubLink
-                          href={`/proveedor/${p.rut || p.slug}`}
-                          onNavigate={onNavigate}
-                          className="font-medium text-cyan-800 hover:underline"
-                        >
+                        <HubLink href={`/proveedor/${p.rut || p.slug}`} onNavigate={onNavigate}>
                           {p.nombre}
                         </HubLink>
                       ) : (
                         p.nombre
                       )}
                     </td>
-                    <td className="px-4 py-2 text-xs">
-                      <code className="rounded bg-slate-100 px-1.5 py-0.5">
-                        {p.id_display || "—"}
-                      </code>
+                    <td>
+                      <code>{p.id_display || "—"}</code>
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">
-                      {fmtInt(p.adjudicaciones)}
-                    </td>
-                    <td className="px-4 py-2 text-right tabular-nums">
-                      {fmtMoney(p.monto, cur, false)}
-                    </td>
-                    <td className="px-4 py-2 text-right font-semibold tabular-nums">
-                      {p.pct_moneda}%
+                    <td className="hub-num">{fmtInt(p.adjudicaciones)}</td>
+                    <td className="hub-num">{fmtMoney(p.monto, cur, false)}</td>
+                    <td className="hub-num">
+                      <strong>{p.pct_moneda}%</strong>
                     </td>
                   </tr>
                 ))}
@@ -110,76 +100,61 @@ function RecientesTable({
   onNavigate: (to: string) => void;
 }) {
   return (
-    <div className="mt-5">
-      <h3 className="mb-2 text-sm font-semibold text-slate-800">
+    <div style={{ marginTop: 16 }}>
+      <h3 className="hub-section-title" style={{ fontSize: 14, marginBottom: 6 }}>
         Adjudicaciones recientes y registros en cuarentena
       </h3>
       <DataTableRegion label="Adjudicaciones recientes">
-        <table className="w-full min-w-[720px] border-collapse text-left">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+        <table className="hub-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2">Fecha</th>
-              <th className="px-4 py-2">Objeto / Procedimiento</th>
-              <th className="px-4 py-2">Proveedor</th>
-              <th className="px-4 py-2 text-right">Monto</th>
-              <th className="px-4 py-2">Oficial</th>
+              <th>Fecha</th>
+              <th>Objeto / Procedimiento</th>
+              <th>Proveedor</th>
+              <th className="hub-num">Monto</th>
+              <th>Oficial</th>
             </tr>
           </thead>
           <tbody>
             {items.map((r, idx) => (
-              <tr key={`${r.fecha ?? ""}-${idx}`} className="border-t border-slate-100 text-sm">
-                <td className="px-4 py-2.5 whitespace-nowrap">{fmtDate(r.fecha)}</td>
-                <td className="px-4 py-2.5">
+              <tr key={`${r.fecha ?? ""}-${idx}`}>
+                <td style={{ whiteSpace: "nowrap" }}>{fmtDate(r.fecha)}</td>
+                <td>
                   <div>{cleanText(r.titulo || "Sin título")}</div>
-                  <div className="text-xs text-slate-500">
+                  <div className="hub-section-sub">
                     {r.tipo_compra}
                     {isParentOrg && r.ue_nombre && r.ue_slug ? (
                       <>
                         {" · "}
-                        <HubLink
-                          href={`/organismo/${r.ue_slug}`}
-                          onNavigate={onNavigate}
-                          className="text-cyan-800 hover:underline"
-                        >
+                        <HubLink href={`/organismo/${r.ue_slug}`} onNavigate={onNavigate}>
                           {r.ue_nombre}
                         </HubLink>
                       </>
                     ) : null}
                   </div>
                   {r.is_amount_anomaly ? (
-                    <div className="mt-1">
+                    <div style={{ marginTop: 4 }}>
                       <Badge tone="warn">Monto atípico: {r.anomaly_reason}</Badge>
                     </div>
                   ) : null}
                 </td>
-                <td className="px-4 py-2.5">
+                <td>
                   {r.proveedor_slug ? (
-                    <HubLink
-                      href={`/proveedor/${r.proveedor_slug}`}
-                      onNavigate={onNavigate}
-                      className="text-cyan-800 hover:underline"
-                    >
+                    <HubLink href={`/proveedor/${r.proveedor_slug}`} onNavigate={onNavigate}>
                       {r.proveedor_nombre}
                     </HubLink>
                   ) : (
                     r.proveedor_nombre || "—"
                   )}
                   {r.proveedor_id_display ? (
-                    <div className="mt-0.5 text-xs text-slate-500">
+                    <div className="hub-section-sub">
                       <code>{r.proveedor_id_display}</code>
                     </div>
                   ) : null}
                 </td>
-                <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                  {fmtMoney(r.monto, r.moneda, false)}
-                </td>
-                <td className="px-4 py-2.5">
-                  <a
-                    href={safeUrl(r.url_oficial)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-cyan-800 hover:underline"
-                  >
+                <td className="hub-num">{fmtMoney(r.monto, r.moneda, false)}</td>
+                <td>
+                  <a href={safeUrl(r.url_oficial)} target="_blank" rel="noopener noreferrer">
                     ARCE ↗
                   </a>
                 </td>
@@ -204,9 +179,9 @@ function ComprasDisponibleBody({
   onNavigate: (to: string) => void;
 }) {
   return (
-    <div className="space-y-4">
+    <div className="uc-inline-stack">
       <CurrencyKpiGrid totales={compras.totales_por_moneda} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="hub-kpi-grid" style={{ marginBottom: 0 }}>
         <KpiCard
           label="Compra directa / excepción"
           value={`${compras.directa_y_excepcion_pct}%`}
@@ -227,20 +202,17 @@ function ComprasDisponibleBody({
         </Notice>
       ) : null}
       {compras.desglose_por_tipo && compras.desglose_por_tipo.length > 0 ? (
-        <div className="space-y-2">
+        <div className="hub-bar-list">
           {compras.desglose_por_tipo.slice(0, 6).map((t) => (
-            <div
-              key={t.tipo_compra}
-              className="grid grid-cols-[minmax(140px,1fr)_2fr_auto] items-center gap-3 text-xs"
-            >
-              <span className="truncate font-medium text-slate-700">{t.tipo_compra}</span>
-              <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+            <div key={t.tipo_compra} className="hub-bar-row">
+              <span>{t.tipo_compra}</span>
+              <div className="hub-bar-track">
                 <div
-                  className="h-full rounded-full bg-cyan-700"
+                  className="hub-bar-fill"
                   style={{ width: `${Math.min(100, t.porcentaje)}%` }}
                 />
               </div>
-              <span className="text-right text-slate-600 tabular-nums">
+              <span className="hub-num">
                 {fmtInt(t.cantidad)} ({t.porcentaje}%)
               </span>
             </div>

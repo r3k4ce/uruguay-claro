@@ -53,21 +53,12 @@ function PillarGrid({
     },
   ];
   return (
-    <section aria-label="Pilares del Hub" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-label="Pilares del Hub" className="hub-pillar-grid">
       {cards.map((card) => (
-        <HubLink
-          key={card.href}
-          href={card.href}
-          onNavigate={onNavigate}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-cyan-300"
-        >
-          <span className="text-xs font-semibold tracking-wide text-cyan-800 uppercase">
-            {card.kicker}
-          </span>
-          <span className="mt-2 text-3xl font-semibold text-slate-900 tabular-nums">
-            {fmtInt(card.value)}
-          </span>
-          <span className="mt-2 text-xs leading-5 text-slate-600">{card.desc}</span>
+        <HubLink key={card.href} href={card.href} onNavigate={onNavigate} className="hub-pillar-card">
+          <span className="hub-pillar-kicker">{card.kicker}</span>
+          <span className="hub-pillar-num">{fmtInt(card.value)}</span>
+          <span className="hub-pillar-desc">{card.desc}</span>
         </HubLink>
       ))}
     </section>
@@ -106,7 +97,7 @@ function OverviewContent({
   const usd = overview.compras_totales_por_moneda?.USD ?? { total: 0, cantidad: 0 };
 
   return (
-    <div className="space-y-6">
+    <>
       <PillarGrid counts={counts} rangoAnios={rangoAnios} onNavigate={onNavigate} />
 
       <SectionCard
@@ -114,7 +105,7 @@ function OverviewContent({
         subtitle={`Montos separados estrictamente por moneda original (${fmtDate(overview.compras_fecha_desde)} al ${fmtDate(overview.compras_fecha_hasta)}).`}
         actions={<PanoramaBadges overview={overview} />}
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="hub-kpi-grid" style={{ marginBottom: 0 }}>
           <KpiCard
             label="Adjudicado en pesos (UYU)"
             value={fmtMoney(uyu.total, "UYU", true)}
@@ -141,7 +132,7 @@ function OverviewContent({
       <SpotlightsGrid spotlights={overview.spotlights} onNavigate={onNavigate} />
 
       <Notice>
-        <div className="flex flex-wrap justify-between gap-2">
+        <div className="hub-inline-links" style={{ justifyContent: "space-between" }}>
           <span>
             <strong>Transparencia de datos:</strong> todos los cruces se generan directamente desde
             registros oficiales (ARCE, RUPE, MEF, Parlamento, gub.uy e IMPO) sin usar IA para
@@ -152,7 +143,7 @@ function OverviewContent({
           </span>
         </div>
       </Notice>
-    </div>
+    </>
   );
 }
 
@@ -179,15 +170,11 @@ export function HomePage({ onNavigate }: { onNavigate: (to: string) => void }) {
   }, []);
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
-        <p className="text-xs font-semibold tracking-wider text-cyan-800 uppercase">
-          Datos públicos verificables de Uruguay
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-          Buscá y cruzá información oficial del Estado
-        </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+    <>
+      <section className="hub-hero">
+        <span className="hub-eyebrow">Datos públicos verificables de Uruguay</span>
+        <h1 className="hub-title">Buscá y cruzá información oficial del Estado</h1>
+        <p className="hub-subtitle">
           Consultá cualquier organismo, proveedor o legislador en un solo lugar, sin saber en qué
           portal vive cada dato y sin depender de un chat de IA.
         </p>
@@ -196,9 +183,9 @@ export function HomePage({ onNavigate }: { onNavigate: (to: string) => void }) {
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {!error && !overview ? (
-        <p className="py-6 text-sm text-slate-500">Cargando indicadores oficiales…</p>
+        <div className="hub-loading">Cargando indicadores oficiales…</div>
       ) : null}
       {overview ? <OverviewContent overview={overview} onNavigate={onNavigate} /> : null}
-    </div>
+    </>
   );
 }

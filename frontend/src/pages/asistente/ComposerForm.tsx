@@ -46,82 +46,72 @@ export function ComposerForm({
   }
 
   return (
-    <form
-      onSubmit={handleFormSubmit}
-      className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-    >
-      <div className="flex flex-wrap items-end gap-3 text-xs">
-        <label className="flex flex-col gap-1 font-medium text-slate-700">
-          Alcance de fuentes
-          <select
-            value={scope}
-            onChange={(event) => onScopeChange(event.target.value as ChatScope)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-          >
-            {CHAT_SCOPES.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1 font-medium text-slate-700">
-          Modo
-          <select
-            value={mode}
-            onChange={(event) => onModeChange(event.target.value as ChatMode)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-          >
-            <option value="simple">Simple</option>
-            <option value="detallado">Detallado</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1 font-medium text-slate-700">
-          Profundidad
-          <select
-            value={depth}
-            onChange={(event) => onDepthChange(event.target.value as ChatDepth)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-          >
-            <option value="auto">Auto</option>
-            <option value="rapido">Rápido</option>
-            <option value="fondo">A fondo</option>
-          </select>
-        </label>
-      </div>
-
-      <label className="block text-xs font-medium text-slate-700">
-        Tu consulta
+    <form onSubmit={handleFormSubmit} className="composer-card uc-inline-stack" style={{ padding: "14px 16px" }}>
+      <label className="uc-inline-stack" style={{ gap: 6, fontSize: 12.5, color: "var(--ink-muted)" }}>
+        <span>Tu consulta</span>
         <textarea
           value={input}
           rows={3}
           placeholder="Preguntá sobre una norma, un organismo, un trámite o pedí que explique una ficha con citas oficiales…"
           onChange={(event) => onInputChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          className="mt-1 w-full resize-y rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none"
+          className="uc-textarea"
         />
       </label>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-500">
-          Enter envía · Shift+Enter agrega línea. Verificá siempre las citas oficiales.
-        </p>
-        <div className="flex items-center gap-2">
-          {isStreaming ? (
-            <button
-              type="button"
-              onClick={onStop}
-              className="rounded-full border border-rose-300 bg-rose-50 px-4 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+      <div className="hub-section-head" style={{ marginBottom: 0, alignItems: "center" }}>
+        <div className="uc-toolbar">
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ink-muted)" }}>
+            Alcance de fuentes
+            <select
+              value={scope}
+              onChange={(event) => onScopeChange(event.target.value as ChatScope)}
+              className="uc-select"
             >
+              {CHAT_SCOPES.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ink-muted)" }}>
+            Modo
+            <select
+              value={mode}
+              onChange={(event) => onModeChange(event.target.value as ChatMode)}
+              className="uc-select"
+            >
+              <option value="simple">Simple</option>
+              <option value="detallado">Detallado</option>
+            </select>
+          </label>
+
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ink-muted)" }}>
+            Profundidad
+            <select
+              value={depth}
+              onChange={(event) => onDepthChange(event.target.value as ChatDepth)}
+              className="uc-select"
+            >
+              <option value="auto">Auto</option>
+              <option value="rapido">Rápido</option>
+              <option value="fondo">A fondo</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="hub-inline-links">
+          {isStreaming ? (
+            <button type="button" onClick={onStop} className="uc-stop-btn">
               Detener
             </button>
           ) : null}
           <button
             type="submit"
             disabled={isStreaming || !input.trim()}
-            className="rounded-full bg-cyan-800 px-4 py-1.5 text-xs font-semibold text-white hover:bg-cyan-900 disabled:cursor-not-allowed disabled:bg-slate-300"
+            className="uc-send-btn"
           >
             Consultar
           </button>

@@ -48,16 +48,18 @@ function ModalMeta({ state }: { state: ModalState }) {
 function SummaryContent({ text }: { text: string }) {
   const blocks = parseSummaryBlocks(text);
   return (
-    <div className="space-y-3 text-sm leading-6 text-slate-800">
+    <div className="hub-dialog-summary">
       {blocks.map((block, idx) =>
         block.kind === "list" ? (
-          <ul key={`list-${idx}`} className="list-disc space-y-1.5 pl-5">
+          <ul key={`list-${idx}`} className="hub-dialog-list">
             {block.items.map((item, itemIdx) => (
               <li key={`item-${itemIdx}`}>{item}</li>
             ))}
           </ul>
         ) : (
-          <p key={`p-${idx}`}>{block.text}</p>
+          <p key={`p-${idx}`} className="hub-dialog-p">
+            {block.text}
+          </p>
         ),
       )}
     </div>
@@ -75,16 +77,9 @@ function LiteralExtractDetails({
     return null;
   }
   return (
-    <details
-      open={defaultOpen}
-      className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm"
-    >
-      <summary className="cursor-pointer font-medium text-slate-800">
-        Ver texto literal extraído (C.I. enmascarada)
-      </summary>
-      <pre className="mt-3 max-h-72 overflow-auto font-mono text-xs leading-5 whitespace-pre-wrap text-slate-700">
-        {extracto}
-      </pre>
+    <details open={defaultOpen} className="hub-dialog-details">
+      <summary>Ver texto literal extraído (C.I. enmascarada)</summary>
+      <pre className="hub-dialog-pre">{extracto}</pre>
     </details>
   );
 }
@@ -95,7 +90,7 @@ function SuccessBody({ data }: { data: PdfSummaryResponse }) {
     return <Notice>No se obtuvo texto legible del documento.</Notice>;
   }
   return (
-    <div className="space-y-4">
+    <div>
       {aviso ? <Notice tone={modo === "ia" ? "info" : "warn"}>{aviso}</Notice> : null}
       {resumen ? <SummaryContent text={resumen} /> : null}
       <LiteralExtractDetails extracto={extracto} defaultOpen={!resumen} />
@@ -106,9 +101,7 @@ function SuccessBody({ data }: { data: PdfSummaryResponse }) {
 function ModalBody({ state }: { state: ModalState }) {
   if (state.kind === "loading" || state.kind === "idle") {
     return (
-      <p className="py-6 text-sm text-slate-600">
-        Descargando texto del PDF oficial (cédulas enmascaradas)…
-      </p>
+      <div className="hub-loading">Descargando texto del PDF oficial (cédulas enmascaradas)…</div>
     );
   }
   if (state.kind === "error") {
@@ -139,34 +132,24 @@ function ModalFooter({
 }) {
   const showAsk = Boolean(isSuccess && requestUrl && onAskAssistant);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-      >
+    <div className="hub-dialog-foot">
+      <a href={href} target="_blank" rel="noopener noreferrer" className="hub-chip">
         Abrir PDF oficial ↗
       </a>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="hub-inline-links">
         {showAsk ? (
           <button
             type="button"
+            className="hub-ai-btn"
             onClick={() => {
               onClose();
               onAskAssistant?.(`Analizá este documento oficial (${title}): ${requestUrl}`);
             }}
-            className="inline-flex items-center rounded-full border border-cyan-300 bg-cyan-50 px-4 py-1.5 text-sm font-medium text-cyan-900 hover:bg-cyan-100"
           >
             Seguir en Asistente IA
           </button>
         ) : null}
-        <button
-          type="button"
-          autoFocus
-          onClick={onClose}
-          className="inline-flex items-center rounded-full border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
-        >
+        <button type="button" autoFocus onClick={onClose} className="hub-chip">
           Cerrar
         </button>
       </div>
@@ -284,18 +267,14 @@ export function PdfSummaryModal({
   const href = safeUrl(request?.url);
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="hub-pdf-dialog-title"
-      className="m-auto w-[min(92vw,44rem)] max-w-none rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
-    >
-      <div className="flex max-h-[85dvh] flex-col">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
-          <div className="min-w-0">
-            <h1 id="hub-pdf-dialog-title" className="text-lg font-semibold text-slate-900">
+    <dialog ref={dialogRef} aria-labelledby="hub-pdf-dialog-title" className="hub-dialog">
+      <div className="hub-dialog-card">
+        <div className="hub-dialog-head">
+          <div className="hub-dialog-title-wrap">
+            <h1 id="hub-pdf-dialog-title" className="hub-dialog-title">
               {title}
             </h1>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="hub-dialog-meta">
               <ModalMeta state={state} />
             </div>
           </div>
@@ -303,13 +282,13 @@ export function PdfSummaryModal({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Cerrar ventana"
-            className="rounded-lg px-2.5 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="hub-dialog-x"
           >
             ×
           </button>
         </div>
 
-        <div className="overflow-y-auto px-6 py-5">
+        <div className="hub-dialog-body">
           <ModalBody state={state} />
         </div>
 

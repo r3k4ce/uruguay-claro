@@ -6,11 +6,7 @@ import { DataTableRegion } from "./ui";
 function CitationPill({ index, citation }: { index: number; citation?: ChatCitation }) {
   const href = citation?.url ? safeUrl(citation.url) : "#";
   if (href === "#") {
-    return (
-      <span className="mx-0.5 inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-        [{index}]
-      </span>
-    );
+    return <span className="uc-md-cit uc-md-cit-plain">[{index}]</span>;
   }
   return (
     <a
@@ -18,7 +14,7 @@ function CitationPill({ index, citation }: { index: number; citation?: ChatCitat
       target="_blank"
       rel="noopener noreferrer"
       title={citation?.title || `Fuente ${index}`}
-      className="mx-0.5 inline-flex items-center rounded bg-cyan-50 px-1.5 py-0.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-100"
+      className="uc-md-cit"
     >
       [{index}]
     </a>
@@ -36,20 +32,10 @@ function renderInlineToken(
     case "em":
       return <em key={key}>{token.value}</em>;
     case "code":
-      return (
-        <code key={key} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-800">
-          {token.value}
-        </code>
-      );
+      return <code key={key}>{token.value}</code>;
     case "link":
       return (
-        <a
-          key={key}
-          href={token.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-cyan-800 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-950"
-        >
+        <a key={key} href={token.href} target="_blank" rel="noopener noreferrer">
           {token.label}
         </a>
       );
@@ -85,28 +71,21 @@ export function SafeMarkdown({
   const blocks = parseMarkdownBlocks(text);
 
   return (
-    <div className="space-y-3 text-sm leading-6 text-slate-800">
+    <div className="uc-md">
       {blocks.map((block, idx) => {
         const key = `${block.kind}-${idx}`;
         switch (block.kind) {
           case "hr":
-            return <hr key={key} className="border-slate-200" />;
-          case "heading": {
-            const cls =
-              block.level === 1
-                ? "text-lg font-semibold text-slate-900"
-                : block.level === 2
-                  ? "text-base font-semibold text-slate-900"
-                  : "text-sm font-semibold text-slate-900";
+            return <hr key={key} style={{ border: 0, borderTop: "1px solid var(--border)" }} />;
+          case "heading":
             return (
-              <h3 key={key} className={cls}>
+              <h3 key={key} style={{ fontSize: block.level === 1 ? 18 : block.level === 2 ? 16 : 14.5 }}>
                 <InlineText text={block.text} citationMap={citationMap} />
               </h3>
             );
-          }
           case "ul":
             return (
-              <ul key={key} className="list-disc space-y-1 pl-5">
+              <ul key={key}>
                 {block.items.map((item, itemIdx) => (
                   <li key={`${key}-${itemIdx}`}>
                     <InlineText text={item} citationMap={citationMap} />
@@ -116,7 +95,7 @@ export function SafeMarkdown({
             );
           case "ol":
             return (
-              <ol key={key} className="list-decimal space-y-1 pl-5">
+              <ol key={key}>
                 {block.items.map((item, itemIdx) => (
                   <li key={`${key}-${itemIdx}`}>
                     <InlineText text={item} citationMap={citationMap} />
@@ -127,11 +106,11 @@ export function SafeMarkdown({
           case "table":
             return (
               <DataTableRegion key={key} label="Tabla de la respuesta">
-                <table className="w-full min-w-[420px] border-collapse text-left text-xs">
-                  <thead className="bg-slate-50 font-semibold text-slate-600 uppercase">
+                <table className="hub-table">
+                  <thead>
                     <tr>
                       {block.headers.map((header, hIdx) => (
-                        <th key={`${key}-h-${hIdx}`} className="px-3 py-2">
+                        <th key={`${key}-h-${hIdx}`}>
                           <InlineText text={header} citationMap={citationMap} />
                         </th>
                       ))}
@@ -139,9 +118,9 @@ export function SafeMarkdown({
                   </thead>
                   <tbody>
                     {block.rows.map((row, rIdx) => (
-                      <tr key={`${key}-r-${rIdx}`} className="border-t border-slate-100">
+                      <tr key={`${key}-r-${rIdx}`}>
                         {row.map((cell, cIdx) => (
-                          <td key={`${key}-c-${rIdx}-${cIdx}`} className="px-3 py-2">
+                          <td key={`${key}-c-${rIdx}-${cIdx}`}>
                             <InlineText text={cell} citationMap={citationMap} />
                           </td>
                         ))}

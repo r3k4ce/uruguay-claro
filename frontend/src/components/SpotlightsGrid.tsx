@@ -15,36 +15,34 @@ export function SpotlightsGrid({
   const topProv = spotlights?.top_proveedores_uyu ?? [];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="hub-spotlight-grid">
       <SectionCard
         title="Más compra directa"
         subtitle="% sobre procedimientos clasificados (mín. 25)"
       >
         {directas.length > 0 ? (
-          <div className="divide-y divide-slate-100">
+          <div className="hub-rank-list">
             {directas.map((r) => (
               <HubLink
                 key={r.slug}
                 href={`/organismo/${r.slug}`}
                 onNavigate={onNavigate}
                 title={r.canonical_name}
-                className="flex items-center justify-between gap-3 py-2.5 text-sm hover:bg-slate-50"
+                className="hub-rank-row"
               >
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-slate-900">{r.canonical_name}</p>
-                  <p className="text-xs text-slate-500">
+                <div style={{ minWidth: 0 }}>
+                  <div className="hub-rank-name">{r.canonical_name}</div>
+                  <div className="hub-rank-meta">
                     {fmtInt(r.directas_y_excepciones)} de {fmtInt(r.total_clasificados)}
                     {r.short_name ? ` · ${r.short_name}` : ""}
-                  </p>
+                  </div>
                 </div>
-                <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
-                  {r.pct}%
-                </span>
+                <span className="hub-rank-val">{r.pct}%</span>
               </HubLink>
             ))}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">Sin datos suficientes todavía.</p>
+          <p className="hub-section-sub">Sin datos suficientes todavía.</p>
         )}
       </SectionCard>
 
@@ -53,30 +51,28 @@ export function SpotlightsGrid({
         subtitle="Vencidos o sin contestar (mín. 10)"
       >
         {sinResp.length > 0 ? (
-          <div className="divide-y divide-slate-100">
+          <div className="hub-rank-list">
             {sinResp.map((r) => (
               <HubLink
                 key={r.slug}
                 href={`/organismo/${r.slug}`}
                 onNavigate={onNavigate}
                 title={r.canonical_name}
-                className="flex items-center justify-between gap-3 py-2.5 text-sm hover:bg-slate-50"
+                className="hub-rank-row"
               >
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-slate-900">{r.canonical_name}</p>
-                  <p className="text-xs text-slate-500">
+                <div style={{ minWidth: 0 }}>
+                  <div className="hub-rank-name">{r.canonical_name}</div>
+                  <div className="hub-rank-meta">
                     {fmtInt(r.sin_respuesta)} de {fmtInt(r.total_pedidos)} pedidos
                     {r.short_name ? ` · ${r.short_name}` : ""}
-                  </p>
+                  </div>
                 </div>
-                <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
-                  {r.pct}%
-                </span>
+                <span className="hub-rank-val">{r.pct}%</span>
               </HubLink>
             ))}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">Sin datos suficientes todavía.</p>
+          <p className="hub-section-sub">Sin datos suficientes todavía.</p>
         )}
       </SectionCard>
 
@@ -85,28 +81,26 @@ export function SpotlightsGrid({
         subtitle="Excluye montos atípicos en cuarentena"
       >
         {topProv.length > 0 ? (
-          <div className="divide-y divide-slate-100">
+          <div className="hub-rank-list">
             {topProv.map((r) => (
               <HubLink
                 key={r.rut || r.slug}
                 href={`/proveedor/${r.rut || r.slug}`}
                 onNavigate={onNavigate}
-                className="flex items-center justify-between gap-3 py-2.5 text-sm hover:bg-slate-50"
+                className="hub-rank-row"
               >
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-slate-900">{r.canonical_name}</p>
-                  <p className="text-xs text-slate-500">
+                <div style={{ minWidth: 0 }}>
+                  <div className="hub-rank-name">{r.canonical_name}</div>
+                  <div className="hub-rank-meta">
                     RUT {r.rut} · {fmtInt(r.organismos_distintos)} org.
-                  </p>
+                  </div>
                 </div>
-                <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
-                  {fmtMoney(r.total_uyu, "UYU", true)}
-                </span>
+                <span className="hub-rank-val">{fmtMoney(r.total_uyu, "UYU", true)}</span>
               </HubLink>
             ))}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">Sin datos suficientes todavía.</p>
+          <p className="hub-section-sub">Sin datos suficientes todavía.</p>
         )}
       </SectionCard>
     </div>

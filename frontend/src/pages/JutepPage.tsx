@@ -7,7 +7,14 @@ import type {
 } from "../api/types";
 import { HubLink } from "../components/HubLink";
 import type { PdfSummaryRequest } from "../components/pdfModalContext";
-import { Badge, Breadcrumb, DataTableRegion, GapNotice, Notice, TraceFooter } from "../components/ui";
+import {
+  Badge,
+  Breadcrumb,
+  DataTableRegion,
+  GapNotice,
+  Notice,
+  TraceFooter,
+} from "../components/ui";
 import { fmtDate, fmtInt, safeUrl } from "../lib/format";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 
@@ -33,13 +40,7 @@ const OMISO_TIPOS = [
   { value: "candidato_incumplimiento", label: "Candidatos en incumplimiento" },
 ] as const;
 
-function ConfidenceBadge({
-  confidence,
-  metodo,
-}: {
-  confidence?: string;
-  metodo?: string;
-}) {
+function ConfidenceBadge({ confidence, metodo }: { confidence?: string; metodo?: string }) {
   if (confidence === "curated_manual") {
     return (
       <Badge tone="ok" title="Vínculo verificado manualmente">
@@ -82,59 +83,41 @@ function DeclaracionRow({
   const title = `DDJJ ${item.nombre}${item.anio ? ` (${item.anio})` : ""}`;
   const context = [item.cargo, item.organismo, item.tipo_declaracion].filter(Boolean).join(" · ");
   return (
-    <tr className="border-t border-slate-100 hover:bg-slate-50">
-      <td className="px-4 py-3 text-sm">
+    <tr>
+      <td>
         {item.persona_slug ? (
-          <HubLink
-            href={`/persona/${item.persona_slug}`}
-            onNavigate={onNavigate}
-            className="font-medium text-cyan-800 hover:underline"
-          >
+          <HubLink href={`/persona/${item.persona_slug}`} onNavigate={onNavigate}>
             {item.nombre}
           </HubLink>
         ) : (
           item.nombre
         )}
       </td>
-      <td className="px-4 py-3 text-sm text-slate-600">{item.cargo || "—"}</td>
-      <td className="px-4 py-3 text-sm text-slate-600">
+      <td>{item.cargo || "—"}</td>
+      <td>
         {item.organismo_slug ? (
-          <HubLink
-            href={`/organismo/${item.organismo_slug}`}
-            onNavigate={onNavigate}
-            className="text-cyan-800 hover:underline"
-          >
+          <HubLink href={`/organismo/${item.organismo_slug}`} onNavigate={onNavigate}>
             {item.organismo || "—"}
           </HubLink>
         ) : (
           item.organismo || "—"
         )}
       </td>
-      <td className="px-4 py-3 text-sm whitespace-nowrap text-slate-700">{item.anio || "—"}</td>
-      <td className="px-4 py-3 text-sm text-slate-600">{item.tipo_declaracion || "—"}</td>
-      <td className="px-4 py-3 text-sm">
-        <ConfidenceBadge
-          confidence={item.match_confidence}
-          metodo={item.metodo_extraccion}
-        />
+      <td style={{ whiteSpace: "nowrap" }}>{item.anio || "—"}</td>
+      <td>{item.tipo_declaracion || "—"}</td>
+      <td>
+        <ConfidenceBadge confidence={item.match_confidence} metodo={item.metodo_extraccion} />
       </td>
-      <td className="px-4 py-3 text-sm whitespace-nowrap">
+      <td style={{ whiteSpace: "nowrap" }}>
         {item.url_pdf ? (
-          <div className="flex items-center gap-2">
-            <a
-              href={safeUrl(item.url_pdf)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-cyan-800 hover:underline"
-            >
+          <div className="hub-inline-links">
+            <a href={safeUrl(item.url_pdf)} target="_blank" rel="noopener noreferrer">
               PDF ↗
             </a>
             <button
               type="button"
-              onClick={() =>
-                onOpenPdfSummary({ url: item.url_pdf ?? "", title, context })
-              }
-              className="rounded-full border border-cyan-200 bg-cyan-50 px-2.5 py-0.5 text-xs font-medium text-cyan-800 hover:bg-cyan-100"
+              onClick={() => onOpenPdfSummary({ url: item.url_pdf ?? "", title, context })}
+              className="hub-mini-btn"
             >
               Resumir IA
             </button>
@@ -156,21 +139,21 @@ function DeclaracionesTable({
 }) {
   const items = data.items as JutepDeclaracionItem[];
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-slate-500">
+    <>
+      <p className="hub-section-sub" style={{ marginBottom: 8 }}>
         {fmtInt(data.total)} declaraciones juradas indexadas (mostrando {fmtInt(items.length)})
       </p>
       <DataTableRegion label="Declaraciones Juradas JUTEP">
-        <table className="w-full min-w-[780px] border-collapse text-left">
-          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+        <table className="hub-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5">Nombre</th>
-              <th className="px-4 py-2.5">Cargo</th>
-              <th className="px-4 py-2.5">Organismo</th>
-              <th className="px-4 py-2.5">Año</th>
-              <th className="px-4 py-2.5">Tipo</th>
-              <th className="px-4 py-2.5">Estado / Lectura</th>
-              <th className="px-4 py-2.5">PDF oficial</th>
+              <th>Nombre</th>
+              <th>Cargo</th>
+              <th>Organismo</th>
+              <th>Año</th>
+              <th>Tipo</th>
+              <th>Estado / Lectura</th>
+              <th>PDF oficial</th>
             </tr>
           </thead>
           <tbody>
@@ -186,55 +169,51 @@ function DeclaracionesTable({
         </table>
       </DataTableRegion>
       <TraceFooter trace={data} />
-    </div>
+    </>
   );
 }
 
 function OmisosTable({ data }: { data: JutepSearchResponse }) {
   const items = data.items as JutepOmisoItem[];
   return (
-    <div className="space-y-3">
+    <div className="uc-inline-stack">
       {data.nota_privacidad ? <Notice tone="privacy">{data.nota_privacidad}</Notice> : null}
-      <p className="text-xs text-slate-500">
+      <p className="hub-section-sub">
         {fmtInt(data.total)} registros encontrados (mostrando {fmtInt(items.length)})
       </p>
       <DataTableRegion label="Omisos e incumplimientos JUTEP">
-        <table className="w-full min-w-[760px] border-collapse text-left">
-          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+        <table className="hub-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5">Lista</th>
-              <th className="px-4 py-2.5">Nombre</th>
-              <th className="px-4 py-2.5">C.I.</th>
-              <th className="px-4 py-2.5">Organismo / Partido</th>
-              <th className="px-4 py-2.5">Cargo / Candidatura</th>
-              <th className="px-4 py-2.5">Fecha</th>
+              <th>Lista</th>
+              <th>Nombre</th>
+              <th>C.I.</th>
+              <th>Organismo / Partido</th>
+              <th>Cargo / Candidatura</th>
+              <th>Fecha</th>
             </tr>
           </thead>
           <tbody>
             {items.map((item, idx) => (
-              <tr key={`${item.id ?? item.nombre}-${idx}`} className="border-t border-slate-100 hover:bg-slate-50">
-                <td className="px-4 py-3 text-sm">
+              <tr key={`${item.id ?? item.nombre}-${idx}`}>
+                <td>
                   <Badge tone={item.tipo_lista === "funcionario_omiso" ? "warn" : "neutral"}>
                     {item.tipo_lista === "funcionario_omiso" ? "Funcionario omiso" : "Candidato"}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-sm font-medium text-slate-900">{item.nombre}</td>
-                <td className="px-4 py-3 text-xs text-slate-700">
+                <td>
+                  <strong>{item.nombre}</strong>
+                </td>
+                <td>
                   {item.ci_masked ? (
-                    <code className="rounded bg-slate-100 px-1.5 py-0.5 whitespace-nowrap">
-                      {item.ci_masked}
-                    </code>
+                    <code style={{ whiteSpace: "nowrap" }}>{item.ci_masked}</code>
                   ) : (
                     "—"
                   )}
                 </td>
-                <td className="px-4 py-3 text-sm text-slate-600">
-                  {item.organismo_o_partido || "—"}
-                </td>
-                <td className="px-4 py-3 text-sm text-slate-600">
-                  {item.cargo_o_departamento || "—"}
-                </td>
-                <td className="px-4 py-3 text-sm whitespace-nowrap text-slate-700">
+                <td>{item.organismo_o_partido || "—"}</td>
+                <td>{item.cargo_o_departamento || "—"}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
                   {item.fecha_omision ? fmtDate(item.fecha_omision) : item.anio || "—"}
                 </td>
               </tr>
@@ -242,28 +221,20 @@ function OmisosTable({ data }: { data: JutepSearchResponse }) {
           </tbody>
         </table>
       </DataTableRegion>
-      <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-        <strong className="font-medium text-slate-700">Fuentes oficiales:</strong>
-        <a
-          href={safeUrl(data.url_fuente)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-medium text-cyan-800 hover:underline"
-        >
-          Funcionarios omisos (CKAN) ↗
-        </a>
-        <span>·</span>
-        <a
-          href={safeUrl(data.url_candidatos)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-medium text-cyan-800 hover:underline"
-        >
-          Candidatos en incumplimiento (CKAN) ↗
-        </a>
-        {data.actualizado_at ? (
-          <span>· Última sincronización: {fmtDate(data.actualizado_at)}</span>
-        ) : null}
+      <div className="hub-trace">
+        <span>
+          <strong>Fuentes oficiales:</strong>{" "}
+          <a href={safeUrl(data.url_fuente)} target="_blank" rel="noopener noreferrer">
+            Funcionarios omisos (CKAN) ↗
+          </a>{" "}
+          ·{" "}
+          <a href={safeUrl(data.url_candidatos)} target="_blank" rel="noopener noreferrer">
+            Candidatos en incumplimiento (CKAN) ↗
+          </a>
+          {data.actualizado_at
+            ? ` · Última sincronización: ${fmtDate(data.actualizado_at)}`
+            : ""}
+        </span>
       </div>
     </div>
   );
@@ -283,7 +254,7 @@ function JutepResults({
   onOpenPdfSummary: (req: PdfSummaryRequest) => void;
 }) {
   if (loading) {
-    return <p className="py-4 text-sm text-slate-500">Consultando índice oficial de JUTEP…</p>;
+    return <div className="hub-loading">Consultando índice oficial de JUTEP…</div>;
   }
   if (fetched?.error) {
     return <Notice tone="warn">{fetched.error}</Notice>;
@@ -382,25 +353,26 @@ export function JutepPage({
   const tipoOptions = activeTab === "declaraciones" ? DECLARACION_TIPOS : OMISO_TIPOS;
 
   return (
-    <div className="space-y-5">
+    <>
       <Breadcrumb
         items={[{ label: "Inicio", href: "/" }, { label: "JUTEP (DDJJ y Omisos)" }]}
         onNavigate={onNavigate}
       />
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          JUTEP — Declaraciones Juradas y Omisos
-        </h1>
-        <p className="mt-1.5 text-sm text-slate-600">
-          Explorador determinista del registro público de declaraciones juradas de bienes e
-          ingresos, funcionarios declarados omisos y candidatos en incumplimiento.
-        </p>
-      </header>
+      <div className="hub-profile-head">
+        <div>
+          <h1 className="hub-profile-title">JUTEP — Declaraciones Juradas y Omisos</h1>
+          <p className="hub-profile-sub">
+            Explorador determinista del registro público de declaraciones juradas de bienes e
+            ingresos, funcionarios declarados omisos y candidatos en incumplimiento.
+          </p>
+        </div>
+      </div>
 
       <div
         role="tablist"
         aria-label="Listados de JUTEP"
-        className="flex gap-4 overflow-x-auto border-b border-slate-200"
+        className="hub-inline-links"
+        style={{ marginBottom: 14 }}
       >
         <button
           type="button"
@@ -409,7 +381,7 @@ export function JutepPage({
           aria-selected={activeTab === "declaraciones"}
           onClick={() => selectTab("declaraciones")}
           onKeyDown={handleTabKeyDown}
-          className="shrink-0 px-2 pb-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 aria-selected:text-cyan-900"
+          className={`hub-chip${activeTab === "declaraciones" ? " is-active" : ""}`}
         >
           Declaraciones Juradas
         </button>
@@ -420,20 +392,19 @@ export function JutepPage({
           aria-selected={activeTab === "omisos"}
           onClick={() => selectTab("omisos")}
           onKeyDown={handleTabKeyDown}
-          className="shrink-0 px-2 pb-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 aria-selected:text-cyan-900"
+          className={`hub-chip${activeTab === "omisos" ? " is-active" : ""}`}
         >
           Omisos e incumplimientos
         </button>
       </div>
 
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-3">
+      <div className="hub-filters">
         <input
           type="search"
           aria-label="Buscar en JUTEP"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar por nombre, apellido, cargo u organismo…"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-cyan-700 focus:ring-2 focus:ring-cyan-100 focus:outline-none"
         />
         <input
           type="text"
@@ -442,14 +413,9 @@ export function JutepPage({
           value={anio}
           onChange={(e) => setAnio(e.target.value)}
           placeholder="Año (ej: 2025)"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+          style={{ flex: "0 1 160px", minWidth: 120 }}
         />
-        <select
-          aria-label="Tipo"
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-        >
+        <select aria-label="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
           {tipoOptions.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
@@ -461,7 +427,7 @@ export function JutepPage({
       <section
         role="tabpanel"
         aria-labelledby={activeTab === "declaraciones" ? "jutep-tab-dec" : "jutep-tab-om"}
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+        className="hub-section"
       >
         <JutepResults
           loading={loading}
@@ -471,6 +437,6 @@ export function JutepPage({
           onOpenPdfSummary={onOpenPdfSummary}
         />
       </section>
-    </div>
+    </>
   );
 }

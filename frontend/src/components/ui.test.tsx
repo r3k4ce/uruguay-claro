@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import AppShell from "./AppShell";
 import { HubLink } from "./HubLink";
@@ -52,13 +52,14 @@ test("AppShell highlights active nav item with aria-current='page' and live stat
     </AppShell>,
   );
 
-  expect(screen.getByRole("link", { name: "Organismos" })).toHaveAttribute(
+  const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+  expect(within(nav).getByRole("link", { name: "Organismos" })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  expect(screen.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
+  expect(within(nav).getByRole("link", { name: "Buscar" })).not.toHaveAttribute("aria-current");
   expect(screen.getByRole("status")).toHaveTextContent("Backend: uruguay-claro ok");
-  fireEvent.click(screen.getByRole("link", { name: "Proveedores" }));
+  fireEvent.click(within(nav).getByRole("link", { name: "Proveedores" }));
   expect(onNavigate).toHaveBeenCalledWith("/proveedores");
 });
 

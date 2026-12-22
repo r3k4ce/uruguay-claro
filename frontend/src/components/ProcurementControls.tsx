@@ -34,18 +34,14 @@ export function ProcurementControls({
     return null;
   }
   return (
-    <div className="mb-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="uc-inline-stack" style={{ marginBottom: 14 }}>
+      <div className="hub-section-head" style={{ marginBottom: 0 }}>
         {hasYears ? (
-          <div className="flex flex-wrap gap-2" role="group" aria-label={ariaLabel}>
+          <div className="hub-inline-links" role="group" aria-label={ariaLabel}>
             <button
               type="button"
               onClick={() => onSelectYear(null)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                selectedYear === null
-                  ? "border-cyan-700 bg-cyan-700 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
+              className={`hub-chip${selectedYear === null ? " is-active" : ""}`}
             >
               {yearLabel(years)}
             </button>
@@ -54,11 +50,7 @@ export function ProcurementControls({
                 key={yr}
                 type="button"
                 onClick={() => onSelectYear(yr)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                  selectedYear === yr
-                    ? "border-cyan-700 bg-cyan-700 text-white"
-                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
+                className={`hub-chip${selectedYear === yr ? " is-active" : ""}`}
               >
                 {yr}
               </button>
@@ -68,12 +60,11 @@ export function ProcurementControls({
           <span />
         )}
         {hasFx ? (
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+          <label className="hub-fx-toggle">
             <input
               type="checkbox"
               checked={showFx}
               onChange={(e) => onToggleFx(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-cyan-700"
             />
             Ver equivalente en UYU (cotización oficial BCU)
           </label>
@@ -101,38 +92,36 @@ export function AnnualEvolutionTable({
     return null;
   }
   return (
-    <div className="my-4">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+    <div style={{ margin: "14px 0" }}>
+      <h3 className="hub-kpi-label" style={{ marginBottom: 6 }}>
         Evolución anual de adjudicaciones
       </h3>
       <DataTableRegion label="Evolución anual de adjudicaciones">
-        <table className="w-full min-w-[520px] border-collapse text-left">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+        <table className="hub-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2">Año</th>
-              <th className="px-4 py-2 text-right">Adjud.</th>
-              <th className="px-4 py-2">Montos por moneda</th>
-              {showFx ? <th className="px-4 py-2 text-right">Equiv. UYU (BCU)</th> : null}
+              <th>Año</th>
+              <th className="hub-num">Adjud.</th>
+              <th>Montos por moneda</th>
+              {showFx ? <th className="hub-num">Equiv. UYU (BCU)</th> : null}
             </tr>
           </thead>
           <tbody>
             {rows.map((ev) => (
-              <tr key={ev.anio} className="border-t border-slate-100">
-                <td className="px-4 py-2 text-sm font-semibold text-slate-900">{ev.anio}</td>
-                <td className="px-4 py-2 text-right text-sm text-slate-900 tabular-nums">
-                  {fmtInt(ev.cantidad)}
+              <tr key={ev.anio}>
+                <td>
+                  <strong>{ev.anio}</strong>
                 </td>
-                <td className="px-4 py-2">
-                  <div className="flex flex-wrap gap-1.5">
+                <td className="hub-num">{fmtInt(ev.cantidad)}</td>
+                <td>
+                  <div className="hub-inline-links">
                     {Object.entries(ev.totales_por_moneda).map(([cur, info]) => (
                       <Badge key={cur}>{fmtMoney(info.total, cur, true)}</Badge>
                     ))}
                   </div>
                 </td>
                 {showFx ? (
-                  <td className="px-4 py-2 text-right text-sm text-slate-900 tabular-nums">
-                    {fmtMoney(ev.total_uyu_bcu, "UYU", true)}
-                  </td>
+                  <td className="hub-num">{fmtMoney(ev.total_uyu_bcu, "UYU", true)}</td>
                 ) : null}
               </tr>
             ))}
