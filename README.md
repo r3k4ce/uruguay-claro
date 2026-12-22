@@ -1,57 +1,43 @@
 # Uruguay Claro
 
-Asistente cívico y hub de transparencia e información pública de Uruguay. Centraliza acceso a normativa, presupuesto, compras estatales, trámites, salud, empleo público, jurisprudencia, declaraciones juradas, indicadores económicos, Parlamento y controles públicos en un solo lugar, explicando los datos oficiales en lenguaje claro y verificable.
+Hub determinista de datos públicos del Estado uruguayo.
 
-## Ejecución local
+La rama `dev` organiza el repositorio siguiendo el perfil `web` de `reposeed` (`backend/` con `uv` + FastAPI y `frontend/` con Vite + React 19 + TypeScript 5.9 + Tailwind v4), sin CI/CD ni pre-hooks configurados.
 
-1. **Instalar dependencias** (Python 3.12+):
+## Estructura
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+- `backend/src/uruguay_claro_backend/`: paquete Python estrictamente tipado (`pyright strict`, `ruff`, `pytest --cov >= 80%`).
+- `frontend/src/`: aplicación web React + TypeScript + Tailwind v4 (`eslint`, `tsc -b`, `vitest`, `vite build`).
+- `scripts/`: utilidades multiplataforma (`dev.py`, `check.py`, `fix.py`).
+- `data/`: base SQLite local (`uruguay_claro.db`, excluida de Git).
+- `static/`: copia de referencia de la UI anterior mientras se completan los Hitos 2 y 3 (sin montar por FastAPI).
+- `docs/superpowers/`: especificaciones y planes de diseño.
 
-2. **Configurar la clave de entorno**:
+> Nota sobre hooks: por decisión del proyecto, en `dev` no se incluyen `.github/workflows/`, `.pre-commit-config.yaml` ni la dependencia `pre-commit`.
 
-   Copiá `.env.example` a `.env` y completá tu clave:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Editá `.env` y definí:
-
-   ```dotenv
-   OPENROUTER_API_KEY=tu_clave
-   ```
-
-   La aplicación y los scripts cargan `.env` automáticamente al iniciar (las variables ya exportadas en la shell tienen prioridad).
-
-3. **Construir la base de datos local**:
-
-   ```bash
-   python3 ingest.py
-   ```
-
-   Esto genera `data/uruguay_claro.db`. Para actualizaciones incrementales posteriores se puede usar `python3 updater.py --auto`.
-
-4. **Levantar la aplicación**:
-
-   ```bash
-   READONLY_DB=1 AUTO_SYNC_ENABLED=1 uvicorn app:app --host 0.0.0.0 --port 8000
-   ```
-
-   Luego abrí `http://localhost:8000` en el navegador.
-
-## Nota sobre los datos
-
-El archivo `data/uruguay_claro.db` está excluido del repositorio mediante `.gitignore` porque supera el límite de 100 MB de GitHub; se regenera de forma reproducible ejecutando `ingest.py` / `updater.py`.
-
-## Pruebas rápidas
+## Setup
 
 ```bash
-python3 eval_expert.py --unit
+uv --directory backend sync --dev
+npm --prefix frontend install
 ```
 
-## Despliegue y sincronización
+Copiá `.env.example` a `.env` solo cuando necesites `OPENROUTER_API_KEY` u overrides opcionales. Nunca commitees `.env`.
 
-El repositorio incluye `Dockerfile`, `deploy/setup_cloud_sync.sh` y `.github/workflows/sync-data.yml` para ejecutar y mantener actualizados los datos de forma automatizada.
+## Comandos
+
+```bash
+uv run scripts/dev.py
+uv run scripts/check.py
+uv run scripts/fix.py
+uv --directory backend run uvicorn uruguay_claro_backend.main:app --reload
+uv --directory backend run uruguay-claro-resolve
+npm --prefix frontend run dev
+```
+
+Para ejecutar solo un lado:
+
+```bash
+uv run scripts/check.py --backend
+uv run scripts/check.py --frontend
+```

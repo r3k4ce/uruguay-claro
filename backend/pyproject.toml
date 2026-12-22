@@ -1,0 +1,109 @@
+[project]
+name = "uruguay-claro-backend"
+version = "0.1.0"
+description = "Hub determinista de datos públicos del Estado uruguayo (backend FastAPI)."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.141.1",
+    "numpy==2.5.5",
+    "pydantic==2.14.4",
+    "pypdf==7.4.2",
+    "python-dotenv==1.2.3",
+    "uvicorn==0.54.0",
+]
+
+[project.scripts]
+uruguay-claro-backend = "uruguay_claro_backend.main:main"
+uruguay-claro-resolve = "uruguay_claro_backend.hub.resolver.runner:main"
+
+[dependency-groups]
+dev = [
+    "httpx==0.29.0",
+    "pyright==1.1.414",
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "ruff==0.16.9",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.3,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "B",
+    "UP",
+    "SIM",
+    "C4",
+    "PT",
+    "RUF",
+    "BLE",
+    "S110",
+    "S112",
+    "C90",
+    "PLR0912",
+    "PLR0913",
+    "PLR0915",
+    "PERF",
+    "RET",
+    "PIE",
+    "PGH003",
+    "PGH004",
+]
+ignore = []
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0913"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+
+[tool.pyright]
+include = ["src", "tests", "../scripts"]
+exclude = [
+    ".venv",
+    ".pytest_cache",
+    ".ruff_cache",
+    "build",
+    "dist",
+    "**/__pycache__",
+    "**/*.egg-info",
+]
+typeCheckingMode = "strict"
+pythonVersion = "3.13"
+reportMissingTypeStubs = false
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra --strict-markers --strict-config --cov --cov-report=term-missing:skip-covered --cov-report=xml"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+omit = [".venv/*", "tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 80
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]

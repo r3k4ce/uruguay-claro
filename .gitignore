@@ -1,19 +1,45 @@
-# Base de datos local (supera el límite de 100 MB de GitHub; se regenera con ingest.py / updater.py)
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Environments
+.venv/
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+dist/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.coverage
+coverage.xml
+htmlcov/
+
+# Builds
+build/
+*.egg-info/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Project-specific (uruguay-claro)
+# Base de datos local (supera el límite de 100 MB de GitHub)
 data/*.db
 data/*.db-wal
 data/*.db-shm
 
-# Python
-.venv/
-__pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
-
-# Secretos y entorno
-.env
-.env.*
-!.env.example
+# Secretos y claves
 *.pem
 *.key
 
@@ -21,6 +47,5 @@ __pycache__/
 design-refs/
 
 # Varios
-.DS_Store
 *.log
 *.tmp
