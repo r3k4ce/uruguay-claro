@@ -7,10 +7,10 @@
 ## Tasks
 
 - [x] **Task 1:** Create `dev` branch, copy catalogs, remove legacy root files and `.github/`, apply `reposeed` `web` scaffold, install deps (`uv` + `npm`), commit baseline.
-- [ ] **Task 2:** Backend `config.py`, `catalog/loader.py`, `core/entity_ids.py` (TDD).
-- [ ] **Task 3:** Core SQLite `connection.py`, `schema.py`, `fts.py`, `privacy.py` (TDD).
-- [ ] **Task 4:** `core/pdf_reader.py` (SSRF redirect guard + `pypdf`), `hub/pdf_summary.py`, `hub/router.py` (TDD).
-- [ ] **Task 5:** Hub entity resolver package `hub/resolver/*` + CLI `uruguay-claro-resolve` (TDD).
-- [ ] **Task 6:** Hub query package `hub/queries/*` (TDD).
-- [ ] **Task 7:** FastAPI `api/{deps, health, hub}.py`, `main.py`, multi-stage `Dockerfile` (TDD).
-- [ ] **Task 8:** Frontend `src/api/client.ts`, `src/components/AppShell.tsx`, `src/App.tsx`, Vitest >= 80%, full `uv run scripts/check.py`, live `READONLY_DB=1` smoke verification.
+- [x] **Task 2:** Backend `config.py`, `catalog/loader.py`, `core/entity_ids.py` (TDD).
+- [x] **Task 3:** Core SQLite `connection.py`, `schema.py`, `fts.py`, `privacy.py` (TDD).
+- [x] **Task 4:** `core/pdf_reader.py` (SSRF redirect guard + `pypdf`), `hub/pdf_summary.py`, `hub/router.py` (TDD).
+- [x] **Task 5:** Hub entity resolver package `hub/resolver/*` + CLI `uruguay-claro-resolve` (TDD).
+- [x] **Task 6:** Hub query package `hub/queries/*` (TDD).
+- [x] **Task 7:** FastAPI `api/{deps, health, hub}.py`, `main.py`, multi-stage `Dockerfile` (TDD).
+- [x] **Task 8:** Frontend `src/api/client.ts`, `src/components/AppShell.tsx`, `src/App.tsx`, Vitest >= 80%, full `uv run scripts/check.py`, live `READONLY_DB=1` smoke verification.
