@@ -9,7 +9,7 @@
 - [x] **Task 1:** `domain/calculos/*` + reconnect live BPS/UTE/SUCIVE/combustibles (TDD).
 - [x] **Task 2:** `domain/escritos.py` and `domain/radiografia.py` (TDD).
 - [x] **Task 3:** `domain/mapa_estado/*` + reconnect `resolve_impo_alias` and `connectors/institucionales/mtss.py` (TDD).
-- [ ] **Task 4:** `domain/rag/{schemas,live_tools,step_formatter,widgets,citations}.py` (TDD).
+- [x] **Task 4:** `domain/rag/{schemas,live_tools,step_formatter,widgets,citations}.py` (TDD).
 - [ ] **Task 5:** `domain/rag/{tool_executor,runner,__init__}.py` (TDD).
 - [ ] **Task 6:** Legacy FastAPI routers Part 1 (`api/legacy_data.py`, `api/legacy_live.py`) (TDD).
 - [ ] **Task 7:** Legacy FastAPI routers Part 2 (`api/chat.py`, `api/misc.py`) + mount all in `main.py` (TDD).
