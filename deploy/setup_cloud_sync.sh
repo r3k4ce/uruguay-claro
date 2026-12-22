@@ -55,8 +55,9 @@ if gcloud run jobs describe "${JOB_NAME}" --region="${REGION}" >/dev/null 2>&1; 
     --memory=1Gi \
     --cpu=1 \
     --task-timeout=1800s \
-    --command="python3" \
-    --args="updater.py,--auto,--gcs-bucket,${BUCKET_NAME},--gcs-prefix,${SYNC_PREFIX}"
+    --set-env-vars="READONLY_DB=0" \
+    --command="uv" \
+    --args="--directory,backend,run,--no-sync,uruguay-claro-update,--auto,--gcs-bucket,${BUCKET_NAME},--gcs-prefix,${SYNC_PREFIX}"
 else
   gcloud run jobs create "${JOB_NAME}" \
     --image="${IMAGE_URI}" \
@@ -64,8 +65,9 @@ else
     --memory=1Gi \
     --cpu=1 \
     --task-timeout=1800s \
-    --command="python3" \
-    --args="updater.py,--auto,--gcs-bucket,${BUCKET_NAME},--gcs-prefix,${SYNC_PREFIX}"
+    --set-env-vars="READONLY_DB=0" \
+    --command="uv" \
+    --args="--directory,backend,run,--no-sync,uruguay-claro-update,--auto,--gcs-bucket,${BUCKET_NAME},--gcs-prefix,${SYNC_PREFIX}"
 fi
 
 JOB_URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/${JOB_NAME}:run"

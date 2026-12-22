@@ -13,4 +13,4 @@
 - [x] **Task 5:** `domain/rag/{tool_executor,runner,__init__}.py` (TDD).
 - [x] **Task 6:** Legacy FastAPI routers Part 1 (`api/legacy_data.py`, `api/legacy_live.py`) (TDD).
 - [x] **Task 7:** Legacy FastAPI routers Part 2 (`api/chat.py`, `api/misc.py`) + mount all in `main.py` (TDD).
-- [ ] **Task 8:** `deploy/setup_cloud_sync.sh` + final Hito 1 verification (`uv run scripts/check.py`, `bash -n`, live `READONLY_DB=1` smoke check, repo hygiene).
+- [x] **Task 8:** `deploy/setup_cloud_sync.sh` + final Hito 1 verification (`uv run scripts/check.py`, `bash -n`, live `READONLY_DB=1` smoke check, repo hygiene).
