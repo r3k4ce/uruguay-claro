@@ -16,6 +16,8 @@ dependencies = [
 [project.scripts]
 uruguay-claro-backend = "uruguay_claro_backend.main:main"
 uruguay-claro-resolve = "uruguay_claro_backend.hub.resolver.runner:main"
+uruguay-claro-ingest = "uruguay_claro_backend.pipelines.ingest.runner:main"
+uruguay-claro-update = "uruguay_claro_backend.pipelines.updater:main"
 
 [dependency-groups]
 dev = [
