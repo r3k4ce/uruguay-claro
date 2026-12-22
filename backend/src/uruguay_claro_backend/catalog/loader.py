@@ -21,16 +21,22 @@ def load_organismos_catalog() -> list[dict[str, object]]:
 
 
 def load_curated_person_links() -> dict[str, dict[str, str]]:
-    """Load manually verified cross-source person links keyed by normalized name/key."""
+    """Load manually verified cross-source person links keyed by ``url_pdf``."""
     if not PERSON_LINKS_CURATED_PATH.is_file():
         return {}
     raw: object = json.loads(PERSON_LINKS_CURATED_PATH.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        return {}
-    raw_dict = cast("dict[object, object]", raw)
     result: dict[str, dict[str, str]] = {}
-    for key, val in raw_dict.items():
-        if isinstance(key, str) and not key.startswith("_") and isinstance(val, dict):
-            val_dict = cast("dict[object, object]", val)
-            result[key] = {str(k): str(v) for k, v in val_dict.items()}
+    if isinstance(raw, list):
+        for item in cast("list[object]", raw):
+            if not isinstance(item, dict):
+                continue
+            item_dict = cast("dict[object, object]", item)
+            url_pdf = str(item_dict.get("url_pdf") or "").strip()
+            persona_id = str(item_dict.get("persona_entity_id") or "").strip()
+            if url_pdf and persona_id:
+                result[url_pdf] = {
+                    "persona_entity_id": persona_id,
+                    "reason": str(item_dict.get("reason") or "Vínculo curado manualmente").strip(),
+                }
+        return result
     return result
