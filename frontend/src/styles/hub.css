@@ -653,7 +653,7 @@
   margin-bottom: 16px;
 }
 
-.hub-filters input,
+.hub-filters input:not([type="checkbox"]),
 .hub-filters select {
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -664,7 +664,7 @@
   min-width: 150px;
 }
 
-.hub-filters input {
+.hub-filters input:not([type="checkbox"]) {
   flex: 1;
   min-width: 220px;
 }
@@ -676,6 +676,15 @@
   font-size: 13px;
   color: var(--ink-secondary);
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.hub-checkbox input[type="checkbox"] {
+  flex: 0 0 auto;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+  margin: 0;
 }
 
 .hub-ue-chips {
