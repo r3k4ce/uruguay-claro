@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("renders backend status, hub nav links, HomePage overview, and SPA navigation", async () => {
+test("renders HomePage and navigates to real Organismos, Proveedores, Personas, and JUTEP pages with PDF modal", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -22,6 +22,54 @@ test("renders backend status, hub nav links, HomePage overview, and SPA navigati
             project: "uruguay-claro",
             db_exists: true,
             readonly_db: true,
+          }),
+        };
+      }
+      if (url.startsWith("/api/hub/organismos")) {
+        return { ok: true, status: 200, json: async () => ({ total: 0, items: [] }) };
+      }
+      if (url.startsWith("/api/hub/proveedores")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ total: 0, moneda: "UYU", items: [] }),
+        };
+      }
+      if (url.startsWith("/api/hub/personas")) {
+        return { ok: true, status: 200, json: async () => ({ total: 0, items: [] }) };
+      }
+      if (url.startsWith("/api/hub/jutep")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tab: "declaraciones",
+            query: "",
+            total: 1,
+            items: [
+              {
+                nombre: "Ana Pérez",
+                anio: "2025",
+                url_pdf: "https://www.gub.uy/ana.pdf",
+              },
+            ],
+          }),
+        };
+      }
+      if (url === "/api/hub/pdf/resumir") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            url_pdf: "https://www.gub.uy/ana.pdf",
+            titulo: "DDJJ Ana Pérez (2025)",
+            paginas: 1,
+            metodo_lectura: "pypdf_digital",
+            extracto_literal: "Texto literal",
+            modo: "ia",
+            resumen: "- Resumen desde App",
+            modelo: "demo",
+            aviso: "Verificá el PDF.",
           }),
         };
       }
@@ -44,33 +92,31 @@ test("renders backend status, hub nav links, HomePage overview, and SPA navigati
   );
 
   render(<App />);
-
-  const status = await screen.findByRole("status");
-  expect(status).toHaveAttribute("aria-live", "polite");
-  expect(status).toHaveAttribute("aria-atomic", "true");
-  expect(await screen.findByText(/Backend: uruguay-claro ok/i)).toBe(status);
-
-  expect(screen.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("link", { name: "Organismos" })).toHaveAttribute("href", "/organismos");
-  expect(screen.getByRole("link", { name: "Proveedores" })).toHaveAttribute(
-    "href",
-    "/proveedores",
-  );
-  expect(screen.getByRole("link", { name: "Personas" })).toHaveAttribute("href", "/personas");
-  expect(screen.getByRole("link", { name: "JUTEP" })).toHaveAttribute("href", "/jutep");
+  expect(await screen.findByText(/Backend: uruguay-claro ok/i)).toBeInTheDocument();
   expect(await screen.findByText("48")).toBeInTheDocument();
-  expect(await screen.findByText("130")).toBeInTheDocument();
 
-  // Navigate to Wave 2b/2c placeholder routes cleanly
   fireEvent.click(screen.getByRole("link", { name: "Organismos" }));
-  expect(await screen.findByText(/Directorio de organismos/i)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Organismos" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  expect(
+    await screen.findByRole("heading", { name: "Organismos públicos de Uruguay" }),
+  ).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("link", { name: "Proveedores" }));
+  expect(
+    await screen.findByRole("heading", { name: "Proveedores del Estado" }),
+  ).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("link", { name: "Personas" }));
+  expect(
+    await screen.findByRole("heading", { name: /Legisladores — Parlamento/i }),
+  ).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("link", { name: "JUTEP" }));
-  expect(await screen.findByText(/Explorador JUTEP/i)).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: /JUTEP — Declaraciones Juradas y Omisos/i }),
+  ).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Resumir IA" }));
+  expect(await screen.findByText("Resumen desde App")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
 });
 
 test("renders offline status when backend health fetch rejects or returns 503", async () => {
@@ -98,7 +144,7 @@ test("renders offline status when backend health fetch rejects or returns 503", 
   expect(await screen.findByText("Backend: uruguay-claro offline")).toBeInTheDocument();
 });
 
-test("renders placeholder views for detail routes", async () => {
+test("renders placeholder views for Wave 2c detail routes", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({

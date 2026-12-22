@@ -5,6 +5,10 @@ import { HubLink } from "./components/HubLink";
 import type { PdfSummaryRequest } from "./components/pdfModalContext";
 import { PdfSummaryModal } from "./components/PdfSummaryModal";
 import { HomePage } from "./pages/HomePage";
+import { JutepPage } from "./pages/JutepPage";
+import { OrganismosPage } from "./pages/OrganismosPage";
+import { PersonasPage } from "./pages/PersonasPage";
+import { ProveedoresPage } from "./pages/ProveedoresPage";
 import { routeToNavHref, useHubRouter, type HubRoute } from "./router";
 
 const OFFLINE_HEALTH: HealthResponse = {
@@ -14,21 +18,13 @@ const OFFLINE_HEALTH: HealthResponse = {
 
 function placeholderTitle(route: HubRoute): string {
   switch (route.name) {
-    case "organismos":
-      return "Directorio de organismos";
     case "organismo":
       return `Ficha de organismo: ${route.slug}`;
-    case "proveedores":
-      return "Ranking de proveedores";
     case "proveedor":
       return `Ficha de proveedor: ${route.rut}`;
-    case "personas":
-      return "Nómina de legisladores";
     case "persona":
       return `Ficha de legislador: ${route.slug}`;
-    case "jutep":
-      return "Explorador JUTEP";
-    case "home":
+    default:
       return "Uruguay Claro";
   }
 }
@@ -44,7 +40,7 @@ function PendingRouteView({
     <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
       <h1 className="text-xl font-semibold text-slate-900">{placeholderTitle(route)}</h1>
       <p className="mt-2 text-sm text-slate-600">
-        Esta vista se migrará en las próximas oleadas del Hito 2.
+        Esta ficha detallada se migrará en la Oleada 2c del Hito 2.
       </p>
       <HubLink
         href="/"
@@ -57,8 +53,44 @@ function PendingRouteView({
   );
 }
 
+function HubRouteView({
+  route,
+  search,
+  onNavigate,
+  onReplaceUrl,
+  onOpenPdfSummary,
+}: {
+  route: HubRoute;
+  search: string;
+  onNavigate: (to: string) => void;
+  onReplaceUrl: (to: string) => void;
+  onOpenPdfSummary: (req: PdfSummaryRequest) => void;
+}) {
+  switch (route.name) {
+    case "home":
+      return <HomePage onNavigate={onNavigate} />;
+    case "organismos":
+      return <OrganismosPage onNavigate={onNavigate} />;
+    case "proveedores":
+      return <ProveedoresPage search={search} onNavigate={onNavigate} />;
+    case "personas":
+      return <PersonasPage onNavigate={onNavigate} />;
+    case "jutep":
+      return (
+        <JutepPage
+          search={search}
+          onNavigate={onNavigate}
+          onReplaceUrl={onReplaceUrl}
+          onOpenPdfSummary={onOpenPdfSummary}
+        />
+      );
+    default:
+      return <PendingRouteView route={route} onNavigate={onNavigate} />;
+  }
+}
+
 export default function App() {
-  const { route, navigate } = useHubRouter();
+  const { route, search, navigate, replaceUrl } = useHubRouter();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [pdfRequest, setPdfRequest] = useState<PdfSummaryRequest | null>(null);
 
@@ -82,11 +114,13 @@ export default function App() {
 
   return (
     <AppShell health={health} activeNavHref={routeToNavHref(route)} onNavigate={navigate}>
-      {route.name === "home" ? (
-        <HomePage onNavigate={navigate} />
-      ) : (
-        <PendingRouteView route={route} onNavigate={navigate} />
-      )}
+      <HubRouteView
+        route={route}
+        search={search}
+        onNavigate={navigate}
+        onReplaceUrl={replaceUrl}
+        onOpenPdfSummary={setPdfRequest}
+      />
       <PdfSummaryModal request={pdfRequest} onClose={() => setPdfRequest(null)} />
     </AppShell>
   );
