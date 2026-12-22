@@ -204,6 +204,11 @@ def _safe_float(raw: str | None) -> float:
         return 0.0
 
 
+def query_bcu_range(codes: list[int], fd: str, fh: str) -> list[dict[str, object]]:
+    """Query BCU SOAP exchange rates for explicit currency codes and ISO date bounds."""
+    return _query_bcu_range(codes, fd, fh)
+
+
 def _query_bcu_range(codes: list[int], fd: str, fh: str) -> list[dict[str, object]]:
     items_xml = "".join(f"<cot:item>{c}</cot:item>" for c in codes)
     body = (
