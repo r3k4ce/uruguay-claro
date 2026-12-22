@@ -22,10 +22,21 @@ dialog::backdrop {
   color: var(--danger);
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 :root[data-theme="dark"] .hub-notice-danger {
   background: rgba(248, 113, 113, 0.14);
   border-color: rgba(248, 113, 113, 0.32);
   color: #fca5a5;
+}
+
+/* Keep salary totals aligned even when role titles wrap to 2 lines */
+.parl-salary-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 /* Link-as-button resets so <a> matches <button> in static/index.html identically */
@@ -43,7 +54,11 @@ a.hub-ai-btn,
 a.answer-widget-card,
 a.icon-btn,
 a.utility-link-btn,
-a.inline-cite {
+a.inline-cite,
+a.btn-outline-modern,
+a.btn-primary-modern,
+a.link-quiet-ext,
+a.dv-link {
   text-decoration: none;
 }
 

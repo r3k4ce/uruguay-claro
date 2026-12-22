@@ -93,18 +93,19 @@ export function isToolRoute(route: HubRoute): route is { name: ToolRouteName } {
 
 export function buildAssistantHref(
   question: string,
-  options?: { scope?: string; mode?: string },
+  options?: string | { scope?: string; mode?: string },
 ): string {
+  const opts = typeof options === "string" ? { scope: options } : options;
   const params = new URLSearchParams();
   const trimmed = question.trim();
   if (trimmed) {
     params.set("q", trimmed);
   }
-  if (options?.scope) {
-    params.set("scope", options.scope);
+  if (opts?.scope) {
+    params.set("scope", opts.scope);
   }
-  if (options?.mode) {
-    params.set("mode", options.mode);
+  if (opts?.mode) {
+    params.set("mode", opts.mode);
   }
   const qs = params.toString();
   return qs ? `/asistente?${qs}` : "/asistente";

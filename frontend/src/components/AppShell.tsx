@@ -41,6 +41,7 @@ const SIDEBAR_MORE_ROUTES = new Set(["semana", "calculadoras"]);
 interface AppShellProps {
   health: HealthResponse | null;
   activeNavHref?: string;
+  activeToolHref?: string;
   paneKind?: ShellPaneKind;
   onNavigate?: (to: string) => void;
   children: ReactNode;
@@ -180,6 +181,7 @@ function SidebarHistoryList({
 function SidebarDrawer({
   open,
   activeNavHref,
+  activeToolHref,
   statusText,
   threads,
   onClose,
@@ -189,6 +191,7 @@ function SidebarDrawer({
 }: {
   open: boolean;
   activeNavHref: string;
+  activeToolHref?: string;
   statusText: string;
   threads: StoredThread[];
   onClose: () => void;
@@ -268,7 +271,13 @@ function SidebarDrawer({
               <span>Asistente IA</span>
             </HubLink>
             {quickTools.map((tool) => (
-              <HubLink key={tool.routeName} href={tool.href} onNavigate={go} className="side-nav-item">
+              <HubLink
+                key={tool.routeName}
+                href={tool.href}
+                onNavigate={go}
+                className={`side-nav-item${activeToolHref === tool.href ? " is-active" : ""}`}
+                aria-current={activeToolHref === tool.href ? "page" : undefined}
+              >
                 <NavIcon name={tool.routeName} />
                 <span>{tool.shortTitle}</span>
               </HubLink>
@@ -278,7 +287,13 @@ function SidebarDrawer({
               Explorar el Estado
             </div>
             {exploreTools.map((tool) => (
-              <HubLink key={tool.routeName} href={tool.href} onNavigate={go} className="side-nav-item">
+              <HubLink
+                key={tool.routeName}
+                href={tool.href}
+                onNavigate={go}
+                className={`side-nav-item${activeToolHref === tool.href ? " is-active" : ""}`}
+                aria-current={activeToolHref === tool.href ? "page" : undefined}
+              >
                 <NavIcon name={tool.routeName} />
                 <span>{tool.shortTitle}</span>
               </HubLink>
@@ -337,6 +352,7 @@ function WorkspacePane({ paneKind, children }: { paneKind: ShellPaneKind; childr
 export default function AppShell({
   health,
   activeNavHref = "/",
+  activeToolHref,
   paneKind = "hub",
   onNavigate,
   children,
@@ -373,6 +389,7 @@ export default function AppShell({
       <SidebarDrawer
         open={drawerOpen}
         activeNavHref={activeNavHref}
+        activeToolHref={activeToolHref}
         statusText={statusText}
         threads={threads}
         onClose={() => setDrawerOpen(false)}

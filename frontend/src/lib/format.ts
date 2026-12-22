@@ -62,6 +62,14 @@ export function fmtMoney(
   return `${prefix} ${Math.round(n).toLocaleString("es-UY")}`;
 }
 
+export function fmtUyuShort(val: number | null | undefined): string {
+  return fmtMoney(val, "UYU", true);
+}
+
+export function fmtUyuExact(val: number | null | undefined): string {
+  return fmtMoney(val, "UYU", false);
+}
+
 export function fmtDate(iso: string | null | undefined): string {
   const raw = (iso ?? "").trim();
   if (!raw) {

@@ -1,18 +1,26 @@
 import { useEffect, useState } from "react";
 import { fetchHealth, type HealthResponse } from "./api/client";
 import AppShell from "./components/AppShell";
+import { OfficialDocModal, type OfficialDocRequest } from "./components/OfficialDocModal";
 import type { PdfSummaryRequest } from "./components/pdfModalContext";
 import { PdfSummaryModal } from "./components/PdfSummaryModal";
 import { AsistentePage } from "./pages/AsistentePage";
+import { CalculadorasPage } from "./pages/CalculadorasPage";
+import { CatalogoPage } from "./pages/CatalogoPage";
+import { EscritosPage } from "./pages/EscritosPage";
 import { HerramientasPage } from "./pages/HerramientasPage";
 import { HomePage } from "./pages/HomePage";
 import { JutepPage } from "./pages/JutepPage";
+import { LeyesPage } from "./pages/LeyesPage";
 import { OrganismoPage } from "./pages/OrganismoPage";
 import { OrganismosPage } from "./pages/OrganismosPage";
+import { ParlamentoPage } from "./pages/ParlamentoPage";
 import { PersonaPage } from "./pages/PersonaPage";
 import { PersonasPage } from "./pages/PersonasPage";
+import { PresupuestoPage } from "./pages/PresupuestoPage";
 import { ProveedorPage } from "./pages/ProveedorPage";
 import { ProveedoresPage } from "./pages/ProveedoresPage";
+import { SemanaPage } from "./pages/SemanaPage";
 import { ToolPlaceholderPage } from "./pages/ToolPlaceholderPage";
 import {
   buildAssistantHref,
@@ -26,6 +34,46 @@ const OFFLINE_HEALTH: HealthResponse = {
   status: "offline",
   project: "uruguay-claro",
 };
+
+const WAVE_3B_ROUTES = new Set([
+  "semana",
+  "calculadoras",
+  "escritos",
+  "leyes",
+  "presupuesto",
+  "parlamento",
+  "catalogo",
+]);
+
+function Wave3bRouteView({
+  routeName,
+  search,
+  onNavigate,
+  onOpenDoc,
+}: {
+  routeName: string;
+  search: string;
+  onNavigate: (to: string) => void;
+  onOpenDoc: (req: OfficialDocRequest) => void;
+}) {
+  switch (routeName) {
+    case "leyes":
+      return <LeyesPage onNavigate={onNavigate} />;
+    case "presupuesto":
+      return <PresupuestoPage onNavigate={onNavigate} />;
+    case "catalogo":
+      return <CatalogoPage onNavigate={onNavigate} />;
+    case "parlamento":
+      return <ParlamentoPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />;
+    case "semana":
+      return <SemanaPage onNavigate={onNavigate} onOpenDoc={onOpenDoc} />;
+    case "escritos":
+      return <EscritosPage onNavigate={onNavigate} />;
+    case "calculadoras":
+    default:
+      return <CalculadorasPage search={search} onNavigate={onNavigate} />;
+  }
+}
 
 function HubEntityRouteView({
   route,
@@ -96,14 +144,26 @@ function HubRouteView({
   onNavigate,
   onReplaceUrl,
   onOpenPdfSummary,
+  onOpenDoc,
 }: {
   route: HubRoute;
   search: string;
   onNavigate: (to: string) => void;
   onReplaceUrl: (to: string) => void;
   onOpenPdfSummary: (req: PdfSummaryRequest) => void;
+  onOpenDoc: (req: OfficialDocRequest) => void;
 }) {
   if (isToolRoute(route)) {
+    if (WAVE_3B_ROUTES.has(route.name)) {
+      return (
+        <Wave3bRouteView
+          routeName={route.name}
+          search={search}
+          onNavigate={onNavigate}
+          onOpenDoc={onOpenDoc}
+        />
+      );
+    }
     return <ToolPlaceholderPage routeName={route.name} onNavigate={onNavigate} />;
   }
   if (route.name === "herramientas") {
@@ -134,6 +194,7 @@ export default function App() {
   const { route, search, navigate, replaceUrl } = useHubRouter();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [pdfRequest, setPdfRequest] = useState<PdfSummaryRequest | null>(null);
+  const [docRequest, setDocRequest] = useState<OfficialDocRequest | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -153,11 +214,20 @@ export default function App() {
     };
   }, []);
 
+  const paneKind =
+    route.name === "asistente"
+      ? "asistente"
+      : isToolRoute(route) && WAVE_3B_ROUTES.has(route.name)
+        ? "explorer"
+        : "hub";
+  const activeToolHref = isToolRoute(route) ? `/${route.name}` : undefined;
+
   return (
     <AppShell
       health={health}
       activeNavHref={routeToNavHref(route)}
-      paneKind={route.name === "asistente" ? "asistente" : "hub"}
+      activeToolHref={activeToolHref}
+      paneKind={paneKind}
       onNavigate={navigate}
     >
       <HubRouteView
@@ -166,11 +236,17 @@ export default function App() {
         onNavigate={navigate}
         onReplaceUrl={replaceUrl}
         onOpenPdfSummary={setPdfRequest}
+        onOpenDoc={setDocRequest}
       />
       <PdfSummaryModal
         request={pdfRequest}
         onClose={() => setPdfRequest(null)}
         onAskAssistant={(question) => navigate(buildAssistantHref(question))}
+      />
+      <OfficialDocModal
+        request={docRequest}
+        onClose={() => setDocRequest(null)}
+        onAskAssistant={(question, scope) => navigate(buildAssistantHref(question, scope))}
       />
     </AppShell>
   );
