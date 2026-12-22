@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -325,3 +326,23 @@ def test_fts_rebuilders_populate_indexes(tmp_path: Path) -> None:
         )
     finally:
         conn.close()
+
+
+def test_get_conn_allows_cross_thread_use_and_close(tmp_path: Path) -> None:
+    db_path = tmp_path / "threaded.db"
+    rw = get_conn(readonly=False, db_path=db_path)
+    init_db(rw)
+    rw.close()
+
+    def _use_and_close(c: sqlite3.Connection) -> str:
+        try:
+            row = c.execute("SELECT NORM('Árbol')").fetchone()
+            return str(row[0])
+        finally:
+            c.close()
+
+    for readonly in (False, True):
+        conn = get_conn(readonly=readonly, db_path=db_path)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(_use_and_close, conn).result()
+        assert result == "arbol"

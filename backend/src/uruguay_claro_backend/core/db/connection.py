@@ -29,13 +29,18 @@ def get_conn(
     target = Path(db_path) if db_path is not None else get_db_path()
     ro = is_readonly_db() if readonly is None else readonly
     if ro and target.exists():
-        conn = sqlite3.connect(f"file:{target}?mode=ro&immutable=1", uri=True, timeout=30.0)
+        conn = sqlite3.connect(
+            f"file:{target}?mode=ro&immutable=1",
+            uri=True,
+            timeout=30.0,
+            check_same_thread=False,
+        )
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA query_only=ON;")
         conn.create_function("NORM", 1, norm_text)
         return conn
     target.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(target), timeout=30.0)
+    conn = sqlite3.connect(str(target), timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
